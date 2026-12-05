@@ -1,0 +1,20 @@
+# Gradle / Build artifacts
+.gradle/
+build/
+app/build/
+*/build/
+
+# IDE / Local config
+.idea/
+*.iml
+local.properties
+.cxx/
+captures/
+
+# Keystores & secrets (never commit production signing keys)
+*.jks
+*.keystore
+
+# OS files
+.DS_Store
+Thumbs.db
