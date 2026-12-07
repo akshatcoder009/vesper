@@ -16,10 +16,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import com.kio.vesper.security.AppLockSessionManager
 import com.kio.vesper.security.LockRepository
 import com.kio.vesper.ui.theme.PixelAppLockTheme
 import com.kio.vesper.util.InstalledAppsLoader
+import kotlinx.coroutines.launch
 
 class LockActivity : ComponentActivity() {
 
@@ -51,7 +53,7 @@ class LockActivity : ComponentActivity() {
             return
         }
         targetPackageState = initialPkg
-        targetAppLabelState = InstalledAppsLoader.getAppLabel(this, initialPkg)
+        resolveTargetLabelAsync(initialPkg)
         sessionManager.onLockActivityStarted(initialPkg)
 
         onBackPressedDispatcher.addCallback(
@@ -98,10 +100,33 @@ class LockActivity : ComponentActivity() {
         val newPkg = intent.getStringExtra(EXTRA_TARGET_PACKAGE).orEmpty()
         if (newPkg.isNotBlank()) {
             targetPackageState = newPkg
-            targetAppLabelState = InstalledAppsLoader.getAppLabel(this, newPkg)
+            resolveTargetLabelAsync(newPkg)
             wasUnlocked = false
             launchGeneration++
             sessionManager.onLockActivityStarted(newPkg)
+        }
+    }
+
+    private fun resolveTargetLabelAsync(pkg: String) {
+        val cached = InstalledAppsLoader.getCachedLabel(pkg)
+        val iconCached = InstalledAppsLoader.getCachedIcon(pkg) != null
+        if (cached != null) {
+            targetAppLabelState = cached
+        } else {
+            targetAppLabelState = " "
+        }
+        if (cached == null || !iconCached) {
+            lifecycleScope.launch {
+                if (cached == null) {
+                    val loaded = InstalledAppsLoader.loadAppLabel(this@LockActivity, pkg)
+                    if (targetPackageState == pkg) {
+                        targetAppLabelState = loaded
+                    }
+                }
+                if (!iconCached && repository.state.value.showAppInfo) {
+                    InstalledAppsLoader.loadAppIcon(this@LockActivity, pkg)
+                }
+            }
         }
     }
 

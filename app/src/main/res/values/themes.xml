@@ -7,7 +7,7 @@
     </style>
 
     <style name="Theme.Vesper.Lock" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FF040507</item>
+        <item name="android:windowBackground">#FF000000</item>
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

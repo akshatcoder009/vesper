@@ -47,6 +47,20 @@ enum class RelockTimeout(
     )
 }
 
+enum class GlassStyle(
+    val label: String,
+    val subtitle: String
+) {
+    FULL_GLASSY(
+        label = "Full Glassy",
+        subtitle = "Refractive crystal glass on search and dock"
+    ),
+    BLURRED_FROST(
+        label = "Blurred",
+        subtitle = "Soft frosted diffusion across search and dock"
+    )
+}
+
 data class InstalledAppItem(
     val packageName: String,
     val label: String,
@@ -64,6 +78,7 @@ data class LockSettingsState(
     val maxBrightness: Boolean = false,
     val showAppInfo: Boolean = true,
     val hapticFeedback: Boolean = true,
+    val glassStyle: GlassStyle = GlassStyle.FULL_GLASSY,
     val failedAttempts: Int = 0,
     val lockoutUntilElapsed: Long = 0L
 )

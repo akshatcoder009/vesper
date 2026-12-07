@@ -1,20 +1,16 @@
 package com.kio.vesper.ui.components
 
-import android.content.Context
 import android.graphics.RuntimeShader
 import android.os.Build
-import android.os.PowerManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,12 +22,11 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.kio.vesper.ui.theme.LocalPowerSaveMode
 import com.kio.vesper.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -66,9 +61,9 @@ half4 main(float2 fragCoord) {
     float pocketTop = dTop * dTop;
     float pocketBot = dBot * dBot;
 
-    half3 deepCharcoal = half3(0.032, 0.037, 0.046);
-    half3 cloudySmoke = half3(0.115, 0.134, 0.162);
-    half3 slateFog = half3(0.085, 0.110, 0.130);
+    half3 deepCharcoal = half3(0.039, 0.043, 0.051);
+    half3 cloudySmoke = half3(0.095, 0.098, 0.114);
+    half3 slateFog = half3(0.125, 0.110, 0.088);
 
     half3 col = mix(deepCharcoal, cloudySmoke, mist * 0.72);
     col += slateFog * pocketTop * 0.42;
@@ -86,30 +81,9 @@ fun LiquidGlassBackdrop(
     animated: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
+    val powerSaveMode = LocalPowerSaveMode.current
     val lifecycleOwner = LocalLifecycleOwner.current
-
-    var powerSaveMode by remember(context) {
-        mutableStateOf(
-            runCatching {
-                (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
-            }.getOrDefault(false)
-        )
-    }
-
-    DisposableEffect(lifecycleOwner, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                powerSaveMode = runCatching {
-                    (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
-                }.getOrDefault(false)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     val shouldAnimate = animated && !reducedMotion && !powerSaveMode
     val phaseState = remember { mutableFloatStateOf(0.7f) }
 
@@ -147,7 +121,7 @@ fun LiquidGlassBackdrop(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF080A0D))
+            .background(Color(0xFF0A0B0D))
     ) {
         if (runtimeShader != null && cachedShaderBrush != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // 1/4-resolution GPU offscreen pass without subcomposition (zero BoxWithConstraints overhead)
@@ -181,7 +155,7 @@ fun LiquidGlassBackdrop(
                 val c1 = Offset(w * (0.24f + 0.08f * sin(p)), h * (0.20f + 0.06f * cos(p)))
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF1F2630).copy(alpha = 0.78f), Color.Transparent),
+                        colors = listOf(Color(0xFF1C1E24).copy(alpha = 0.78f), Color.Transparent),
                         center = c1,
                         radius = w * 1.05f
                     ),
@@ -192,7 +166,7 @@ fun LiquidGlassBackdrop(
                 val c2 = Offset(w * (0.62f + 0.10f * cos(p)), h * (0.72f + 0.08f * sin(p)))
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF1D232B).copy(alpha = 0.75f), Color.Transparent),
+                        colors = listOf(Color(0xFF201D17).copy(alpha = 0.72f), Color.Transparent),
                         center = c2,
                         radius = w * 1.10f
                     ),

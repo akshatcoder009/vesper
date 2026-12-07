@@ -189,8 +189,8 @@ fun VesperIntroHero(
         val auraBrush = remember {
             Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFD6E2F0).copy(alpha = 0.14f),
-                    Color(0xFFA4D4D8).copy(alpha = 0.05f),
+                    Color(0xFFD4B483).copy(alpha = 0.15f),
+                    Color(0xFF6E9B84).copy(alpha = 0.05f),
                     Color.Transparent
                 )
             )
@@ -232,9 +232,9 @@ fun VesperIntroHero(
                             brush = Brush.linearGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color(0xFFEDF4FC).copy(alpha = 0.42f),
+                                    Color(0xFFF2F0EC).copy(alpha = 0.42f),
                                     Color.White.copy(alpha = 0.62f),
-                                    Color(0xFFEDF4FC).copy(alpha = 0.42f),
+                                    Color(0xFFD4B483).copy(alpha = 0.36f),
                                     Color.Transparent
                                 ),
                                 start = Offset(startX, 0f),
@@ -307,13 +307,19 @@ private fun VesperSealEmblem(
     val ringFullPath = remember { Path() }
     val vFullPath = remember { Path() }
     val cachedSizePx = remember { floatArrayOf(0f) }
+    val cachedStroke = remember { arrayOfNulls<Stroke>(1) }
 
     Canvas(modifier = modifier) {
         val minDim = size.minDimension
         val scale = minDim / 108f
 
-        if (cachedSizePx[0] != minDim) {
+        if (cachedSizePx[0] != minDim || cachedStroke[0] == null) {
             cachedSizePx[0] = minDim
+            cachedStroke[0] = Stroke(
+                width = 4.4f * scale,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
 
             val radius = 22.5f * scale
             val cx = 54f * scale
@@ -334,12 +340,7 @@ private fun VesperSealEmblem(
             vMeasure.setPath(vFullPath, false)
         }
 
-        val strokeWidth = 4.4f * scale
-        val strokeStyle = Stroke(
-            width = strokeWidth,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
+        val strokeStyle = cachedStroke[0]!!
 
         val ringP = ringProgressProvider()
         if (ringP > 0.001f) {
@@ -530,7 +531,7 @@ fun VesperSetupWelcome(
             Text(
                 text = "Choose a PIN or pattern to protect your apps.",
                 style = MaterialTheme.typography.bodyLarge,
-                color = Color(0xFFD6E2F0).copy(alpha = 0.92f),
+                color = Color(0xFFF2F0EC).copy(alpha = 0.90f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.graphicsLayer {
                     val raw = ((welcomeClock.value - 350f) / 380f).coerceIn(0f, 1f)
@@ -548,7 +549,7 @@ fun VesperSetupWelcome(
             Text(
                 text = "Everything stays encrypted on your device.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF9EA7B3),
+                color = Color(0xFF8C8D94),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.graphicsLayer {
                     val raw = ((welcomeClock.value - 510f) / 380f).coerceIn(0f, 1f)
@@ -566,7 +567,7 @@ fun VesperSetupWelcome(
             Text(
                 text = "Private · Instant · Minimal",
                 style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.4.sp),
-                color = Color(0xFFA4D4D8).copy(alpha = 0.88f),
+                color = Color(0xFFD4B483).copy(alpha = 0.90f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.graphicsLayer {
                     val raw = ((welcomeClock.value - 660f) / 340f).coerceIn(0f, 1f)

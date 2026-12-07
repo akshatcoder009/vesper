@@ -1,5 +1,6 @@
 package com.kio.vesper.security
 
+import android.app.ActivityOptions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,13 @@ import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
 import com.kio.vesper.data.RelockTimeout
 import com.kio.vesper.ui.lock.LockActivity
+import com.kio.vesper.util.InstalledAppsLoader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.util.HashMap
 
 class AppLockSessionManager private constructor(context: Context) {
@@ -30,6 +38,8 @@ class AppLockSessionManager private constructor(context: Context) {
     private var selfUnlockedWhileActive: Boolean = false
     private var permissionReturnDeadlineElapsed: Long = 0L
 
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Volatile
     private var cachedImePackages: Set<String> = emptySet()
 
@@ -37,14 +47,24 @@ class AppLockSessionManager private constructor(context: Context) {
     private var cachedDefaultImePackage: String? = null
 
     init {
-        refreshImeCache()
+        ioScope.launch {
+            refreshImeCache()
+            repository.state
+                .map { it.lockedPackages }
+                .distinctUntilChanged()
+                .collect { locked ->
+                    if (locked.isNotEmpty()) {
+                        InstalledAppsLoader.prewarmLockedPackages(appContext, locked)
+                    }
+                }
+        }
         val imeFilter = IntentFilter(Intent.ACTION_INPUT_METHOD_CHANGED)
         runCatching {
             ContextCompat.registerReceiver(
                 appContext,
                 object : BroadcastReceiver() {
                     override fun onReceive(context: Context?, intent: Intent?) {
-                        refreshImeCache()
+                        ioScope.launch { refreshImeCache() }
                     }
                 },
                 imeFilter,
@@ -283,8 +303,9 @@ class AppLockSessionManager private constructor(context: Context) {
                     Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
             )
         }
+        val noAnimBundle = ActivityOptions.makeCustomAnimation(appContext, 0, 0).toBundle()
         val started = runCatching {
-            appContext.startActivity(intent)
+            appContext.startActivity(intent, noAnimBundle)
         }.isSuccess
 
         if (!started) {

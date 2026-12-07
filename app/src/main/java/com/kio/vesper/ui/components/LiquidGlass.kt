@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -50,12 +51,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -74,6 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kio.vesper.data.GlassStyle
 import com.kio.vesper.ui.theme.ContinuousRoundedShape
 import com.kio.vesper.ui.theme.LocalReducedMotion
 import com.kio.vesper.ui.theme.LocalVesperIosPalette
@@ -91,7 +98,7 @@ enum class GlassTone {
 private fun GlassTone.toVitroSpec(errorColor: Color): VitroGlassSpec = when (this) {
     GlassTone.STANDARD -> VitroGlassSpec.Clear
     GlassTone.PROMINENT -> VitroGlassSpec.Prominent
-    GlassTone.ACCENT -> VitroGlassSpec.Regular.tint(Color(0xFFD6E2F0).copy(alpha = 0.24f))
+    GlassTone.ACCENT -> VitroGlassSpec.Regular.tint(Color(0xFFD4B483).copy(alpha = 0.22f))
     GlassTone.DANGER -> VitroGlassSpec.Regular.tint(errorColor.copy(alpha = 0.24f))
     GlassTone.SHEET_BACKING -> VitroGlassSpec.Regular.dimmed(0.55f)
 }
@@ -104,6 +111,7 @@ fun LiquidGlassSurface(
     isPressed: Boolean = false,
     tiltShift: Float = 0f,
     useLiveBackdrop: Boolean = true,
+    specOverride: VitroGlassSpec? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -123,6 +131,7 @@ fun LiquidGlassSurface(
         glowAlphaState = glowAlphaState,
         tiltShift = tiltShift,
         useLiveBackdrop = useLiveBackdrop,
+        specOverride = specOverride,
         contentColor = contentColor,
         content = content
     )
@@ -136,6 +145,7 @@ private fun LiquidGlassSurfaceInternal(
     glowAlphaState: State<Float>?,
     tiltShift: Float,
     useLiveBackdrop: Boolean,
+    specOverride: VitroGlassSpec? = null,
     contentColor: Color,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -146,7 +156,7 @@ private fun LiquidGlassSurfaceInternal(
         VitroRealGlassBox(
             modifier = modifier,
             cornerRadius = cornerRadius,
-            spec = tone.toVitroSpec(errorColor),
+            spec = specOverride ?: tone.toVitroSpec(errorColor),
             pressProgressProvider = { glowAlphaState?.value ?: 0f },
             contentAlignment = Alignment.Center,
         ) {
@@ -163,9 +173,9 @@ private fun LiquidGlassSurfaceInternal(
         when (tone) {
             GlassTone.STANDARD -> Color.White.copy(alpha = 0.095f)
             GlassTone.PROMINENT -> Color.White.copy(alpha = 0.145f)
-            GlassTone.ACCENT -> Color(0xFFD0DCEB).copy(alpha = 0.22f)
+            GlassTone.ACCENT -> Color(0xFFD4B483).copy(alpha = 0.22f)
             GlassTone.DANGER -> errorColor.copy(alpha = 0.24f)
-            GlassTone.SHEET_BACKING -> Color(0xFF13171F).copy(alpha = 0.94f)
+            GlassTone.SHEET_BACKING -> Color(0xFF15171C).copy(alpha = 0.95f)
         }
     }
 
@@ -173,9 +183,9 @@ private fun LiquidGlassSurfaceInternal(
         when (tone) {
             GlassTone.STANDARD -> Color.White.copy(alpha = 0.072f)
             GlassTone.PROMINENT -> Color.White.copy(alpha = 0.118f)
-            GlassTone.ACCENT -> Color(0xFFB5C3D4).copy(alpha = 0.175f)
+            GlassTone.ACCENT -> Color(0xFFC2A06E).copy(alpha = 0.175f)
             GlassTone.DANGER -> errorColor.copy(alpha = 0.175f)
-            GlassTone.SHEET_BACKING -> Color(0xFF0F131A).copy(alpha = 0.95f)
+            GlassTone.SHEET_BACKING -> Color(0xFF101216).copy(alpha = 0.96f)
         }
     }
 
@@ -183,9 +193,9 @@ private fun LiquidGlassSurfaceInternal(
         when (tone) {
             GlassTone.STANDARD -> Color.White.copy(alpha = 0.048f)
             GlassTone.PROMINENT -> Color.White.copy(alpha = 0.082f)
-            GlassTone.ACCENT -> Color(0xFF94A5BA).copy(alpha = 0.13f)
+            GlassTone.ACCENT -> Color(0xFFA8895C).copy(alpha = 0.13f)
             GlassTone.DANGER -> errorColor.copy(alpha = 0.12f)
-            GlassTone.SHEET_BACKING -> Color(0xFF0A0D12).copy(alpha = 0.96f)
+            GlassTone.SHEET_BACKING -> Color(0xFF0A0B0D).copy(alpha = 0.97f)
         }
     }
 
@@ -208,7 +218,7 @@ private fun LiquidGlassSurfaceInternal(
                         Color.White.copy(alpha = 0.24f),
                         Color.White.copy(alpha = 0.09f),
                         Color.White.copy(alpha = 0.04f),
-                        Color(0xFFD6E2F0).copy(alpha = 0.18f)
+                        Color(0xFFD4B483).copy(alpha = 0.18f)
                     ),
                     start = Offset(tiltShift, 0f),
                     end = Offset(size.width + tiltShift, size.height)
@@ -217,8 +227,8 @@ private fun LiquidGlassSurfaceInternal(
                 val tapGlowBrush = if (glowAlphaState != null) {
                     Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color(0xFFD4E0EE).copy(alpha = 0.08f),
+                            Color(0xFFF2F0EC).copy(alpha = 0.22f),
+                            Color(0xFFD4B483).copy(alpha = 0.09f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.5f, size.height * 0.5f),
@@ -272,6 +282,7 @@ fun LiquidGlassPillButton(
     elasticity: Float = 0.10f,
     triggerOnTouchDown: Boolean = false,
     useLiveBackdrop: Boolean = true,
+    specOverride: VitroGlassSpec? = null,
     accessibilityLabel: String? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable BoxScope.() -> Unit
@@ -348,6 +359,7 @@ fun LiquidGlassPillButton(
         glowAlphaState = pressAnimState,
         tiltShift = 0f,
         useLiveBackdrop = useLiveBackdrop,
+        specOverride = specOverride,
         contentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
         modifier = modifier
             .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
@@ -376,6 +388,8 @@ fun <T> IosSegmentedGlassPill(
     onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = 42.dp,
+    trackSpec: VitroGlassSpec? = null,
+    lensSpec: VitroGlassSpec? = null,
 ) {
     if (items.isEmpty()) return
     val reducedMotion = LocalReducedMotion.current
@@ -403,8 +417,8 @@ fun <T> IosSegmentedGlassPill(
     LiquidGlassSurface(
         cornerRadius = height / 2f,
         tone = GlassTone.STANDARD,
+        specOverride = trackSpec,
         modifier = modifier
-            .fillMaxWidth()
             .height(height)
     ) {
         BoxWithConstraints(
@@ -444,7 +458,7 @@ fun <T> IosSegmentedGlassPill(
             // Sliding Liquid Glass lens pill
             VitroRealGlassBox(
                 cornerRadius = pillHeight / 2f,
-                spec = VitroGlassSpec.Prominent.copy(
+                spec = lensSpec ?: VitroGlassSpec.Prominent.copy(
                     blurRadius = 2.dp,
                     refractionHeight = 8.dp,
                     refractionAmount = 16.dp,
@@ -488,12 +502,257 @@ fun <T> IosSegmentedGlassPill(
                     ) {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = if (height <= 40.dp) 12.5.sp else 13.5.sp
+                            ),
                             fontWeight = if (isItemSelected) FontWeight.SemiBold else FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = textAlpha),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Floating Tactile Vault segmented dock supporting both user-selectable glass modes:
+ * - [GlassStyle.FULL_GLASSY]: Optical crystal refraction & diffusion tuned monochrome
+ *   (`saturation = 0.03f, dispersion = 0f`) so text/luminance refract cleanly without
+ *   colored app-icon bleed, paired with a refracting monochrome lens active pill.
+ * - [GlassStyle.BLURRED_FROST]: Soft `24.dp` frosted backdrop blur with `#15171C` @ 72% tint,
+ *   `1.dp` vertical specular rim, and `#F2F0EC` @ 12% sliding active pill (falling back to
+ *   `rgba(21, 23, 28, 0.92)` on API < 31).
+ */
+@Composable
+fun <T> FloatingVaultDock(
+    items: List<Pair<T, String>>,
+    selected: T,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 44.dp,
+    glassStyle: GlassStyle = GlassStyle.FULL_GLASSY,
+) {
+    if (items.isEmpty()) return
+    val reducedMotion = LocalReducedMotion.current
+    val palette = LocalVesperIosPalette.current
+    val haptics = LocalHapticFeedback.current
+    val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+
+    val animatedIndexState = animateFloatAsState(
+        targetValue = if (isDragging) dragFraction else selectedIndex.toFloat(),
+        animationSpec = if (reducedMotion || isDragging) {
+            tween(durationMillis = 40)
+        } else {
+            spring(dampingRatio = 0.80f, stiffness = 330f)
+        },
+        label = "vaultDockTabSlide"
+    )
+    val pressScaleState = animateFloatAsState(
+        targetValue = if (isDragging) 1.03f else 1f,
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 380f),
+        label = "vaultDockLift"
+    )
+
+    val isFullGlassy = glassStyle == GlassStyle.FULL_GLASSY
+    val dockSpec = remember(palette, isFullGlassy) {
+        if (isFullGlassy) {
+            VitroGlassSpec.Clear.copy(
+                blurRadius = 1.8.dp,
+                refractionHeight = 12.dp,
+                refractionAmount = 24.dp,
+                dispersion = 0f,
+                saturation = 0f,
+                brightness = 0.10f,
+                darkFraction = 0.85f,
+                tint = Color.Unspecified,
+                highlightIntensity = 1.20f,
+                shadowOpacity = 0f,
+                fallbackScrimColor = palette.vaultDockFallbackScrim,
+            )
+        } else {
+            VitroGlassSpec(
+                blurRadius = 24.dp,
+                refractionHeight = 0.dp,
+                refractionAmount = 0.dp,
+                dispersion = 0f,
+                saturation = 1f,
+                brightness = 0f,
+                darkFraction = 0.92f,
+                tint = palette.vaultDockTint,
+                highlightIntensity = 0.9f,
+                shadowOpacity = 0f,
+                fallbackScrimColor = palette.vaultDockFallbackScrim,
+            )
+        }
+    }
+    val dockBorderColors = remember {
+        listOf(
+            Color.White.copy(alpha = 0.22f),
+            Color.White.copy(alpha = 0.06f),
+            Color.White.copy(alpha = 0.12f),
+        )
+    }
+    val glassyLensSpec = remember(palette) {
+        VitroGlassSpec.Clear.copy(
+            blurRadius = 1.4.dp,
+            refractionHeight = 8.dp,
+            refractionAmount = 16.dp,
+            dispersion = 0f,
+            saturation = 0f,
+            brightness = 0.14f,
+            darkFraction = 0.80f,
+            tint = Color.White.copy(alpha = 0.05f),
+            highlightIntensity = 1.25f,
+            shadowOpacity = 0.14f,
+            shadowOffset = 2.dp,
+            fallbackScrimColor = palette.vaultDockActiveTab,
+        )
+    }
+
+    VitroRealGlassBox(
+        cornerRadius = height / 2f,
+        spec = dockSpec,
+        pressProgressProvider = { if (isDragging) 0.5f else 0f },
+        borderWidth = 1.dp,
+        verticalRimColors = dockBorderColors,
+        shadowElevation = 12.dp,
+        modifier = modifier.height(height)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp)
+                .pointerInput(items.size) {
+                    val count = items.size.coerceAtLeast(1)
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            val slotW = size.width.toFloat() / count
+                            dragFraction = ((offset.x / slotW) - 0.5f).coerceIn(0f, (count - 1).toFloat())
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            val targetIdx = dragFraction.roundToInt().coerceIn(0, count - 1)
+                            if (targetIdx != selectedIndex) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelected(items[targetIdx].first)
+                            }
+                        },
+                        onDragCancel = { isDragging = false },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val slotW = size.width.toFloat() / count
+                            dragFraction = ((change.position.x / slotW) - 0.5f).coerceIn(0f, (count - 1).toFloat())
+                        }
+                    )
+                }
+        ) {
+            val count = items.size
+            val slotWidth = maxWidth / count
+            val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
+            val activePillColor = palette.vaultDockActiveTab
+            val lensHeight = (height - 8.dp).coerceAtLeast(24.dp)
+
+            if (isFullGlassy) {
+                VitroRealGlassBox(
+                    cornerRadius = lensHeight / 2f,
+                    spec = glassyLensSpec,
+                    pressProgressProvider = { if (isDragging) 0.85f else 0f },
+                    modifier = Modifier
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = animatedIndexState.value * slotWidthPx
+                            val s = pressScaleState.value
+                            scaleX = s
+                            scaleY = s
+                        }
+                ) {}
+            } else {
+                // Smooth horizontal sliding raised inner pill (#F2F0EC @ 12% alpha)
+                Box(
+                    modifier = Modifier
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = animatedIndexState.value * slotWidthPx
+                            val s = pressScaleState.value
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .drawWithCache {
+                            val cr = CornerRadius(size.height * 0.5f, size.height * 0.5f)
+                            val stroke = 0.75.dp.toPx()
+                            val strokeStyle = Stroke(width = stroke)
+                            val rimBrush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.16f),
+                                    Color.White.copy(alpha = 0.04f)
+                                )
+                            )
+                            val rimOffset = Offset(stroke * 0.5f, stroke * 0.5f)
+                            val rimSize = Size(
+                                (size.width - stroke).coerceAtLeast(0f),
+                                (size.height - stroke).coerceAtLeast(0f)
+                            )
+                            onDrawBehind {
+                                drawRoundRect(
+                                    color = activePillColor,
+                                    cornerRadius = cr
+                                )
+                                drawRoundRect(
+                                    brush = rimBrush,
+                                    topLeft = rimOffset,
+                                    size = rimSize,
+                                    cornerRadius = cr,
+                                    style = strokeStyle
+                                )
+                            }
+                        }
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                items.forEachIndexed { index, (itemKey, label) ->
+                    val isItemSelected = index == selectedIndex
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .selectable(
+                                selected = isItemSelected,
+                                role = Role.Tab,
+                                onClick = {
+                                    if (!isItemSelected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelected(itemKey)
+                                    }
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                            fontWeight = if (isItemSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isItemSelected) {
+                                Color.White
+                            } else if (isFullGlassy) {
+                                Color.White.copy(alpha = 0.65f)
+                            } else {
+                                palette.vaultSecondaryText
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp)
                         )
                     }
                 }
@@ -521,7 +780,7 @@ fun LiquidGlassSwitch(
         animationSpec = if (reducedMotion) {
             tween(durationMillis = 80)
         } else {
-            spring(dampingRatio = 0.68f, stiffness = 420f)
+            spring(dampingRatio = 0.74f, stiffness = 340f)
         },
         label = "liquidSwitchThumb"
     )
@@ -532,7 +791,7 @@ fun LiquidGlassSwitch(
         } else {
             Color.White.copy(alpha = 0.14f)
         },
-        animationSpec = tween(170),
+        animationSpec = tween(220),
         label = "liquidSwitchTrack"
     )
 
@@ -597,7 +856,7 @@ fun LiquidGlassSwitch(
                     .clip(CircleShape)
                     .drawWithCache {
                         val gloss = Brush.verticalGradient(
-                            colors = listOf(Color.White, Color(0xFFEAEFF7))
+                            colors = listOf(Color(0xFFF2F0EC), Color(0xFFE3DFD7))
                         )
                         onDrawBehind {
                             drawRoundRect(
@@ -618,6 +877,76 @@ fun LiquidGlassSwitch(
                 }
             }
         }
+    }
+}
+
+/**
+ * Minimal architectural padlock drawn with uniform precision strokes (no solid blob
+ * or cartoon keyhole). [latchProgressProvider] smoothly lowers the shackle from open
+ * (`0f`) to locked (`1f`) cleanly inside Canvas with zero recomposition.
+ */
+@Composable
+fun MinimalLockIcon(
+    colorProvider: () -> Color,
+    latchProgressProvider: () -> Float = { 1f },
+    strokeWidth: Dp = 1.55.dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val p = latchProgressProvider().coerceIn(0f, 1f)
+        val tint = colorProvider()
+        val sw = strokeWidth.toPx()
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        val bodyW = size.width * 0.68f
+        val bodyH = size.height * 0.45f
+        val bodyLeft = (size.width - bodyW) * 0.5f
+        val bodyTop = size.height * 0.47f
+        val bodyR = size.minDimension * 0.14f
+
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(bodyLeft, bodyTop),
+            size = Size(bodyW, bodyH),
+            cornerRadius = CornerRadius(bodyR, bodyR),
+            style = stroke
+        )
+
+        val pinX = size.width * 0.5f
+        val pinTop = bodyTop + bodyH * 0.36f
+        val pinBottom = bodyTop + bodyH * 0.64f
+        drawLine(
+            color = tint,
+            start = Offset(pinX, pinTop),
+            end = Offset(pinX, pinBottom),
+            strokeWidth = sw * 0.90f,
+            cap = StrokeCap.Round
+        )
+
+        val shackleW = bodyW * 0.56f
+        val shackleLeft = (size.width - shackleW) * 0.5f
+        val shackleRight = shackleLeft + shackleW
+        val archRadius = shackleW * 0.5f
+        val archCenterY = bodyTop - size.height * 0.13f
+        val lift = (1f - p) * (size.height * 0.15f)
+
+        val shacklePath = Path().apply {
+            moveTo(shackleLeft, bodyTop)
+            lineTo(shackleLeft, archCenterY)
+            arcTo(
+                rect = Rect(
+                    left = shackleLeft,
+                    top = archCenterY - archRadius,
+                    right = shackleRight,
+                    bottom = archCenterY + archRadius
+                ),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = false
+            )
+            lineTo(shackleRight, bodyTop - lift)
+        }
+        drawPath(path = shacklePath, color = tint, style = stroke)
     }
 }
 

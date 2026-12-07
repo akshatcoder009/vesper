@@ -18,8 +18,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,6 +45,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.kio.vesper.ui.theme.LocalPowerSaveMode
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -67,6 +73,7 @@ data class VitroGlassSpec(
     val shadowRadius: Dp = 16.dp,
     val shadowOffset: Dp = 6.dp,
     val shadowOpacity: Float = 0.24f,
+    val fallbackScrimColor: Color = Color.Unspecified,
 ) {
     fun tint(color: Color): VitroGlassSpec = copy(tint = color)
     fun dimmed(opacity: Float = 0.30f): VitroGlassSpec = copy(dimming = opacity)
@@ -74,27 +81,27 @@ data class VitroGlassSpec(
     companion object {
         val Regular = VitroGlassSpec()
         val Clear = VitroGlassSpec(
-            blurRadius = 1.8.dp,
-            refractionHeight = 10.dp,
-            refractionAmount = 24.dp,
-            dispersion = 0.055f,
-            saturation = 1.08f,
-            brightness = 0.22f,
-            darkFraction = 0.72f,
-            highlightIntensity = 1.15f,
-            shadowOpacity = 0.20f,
+            blurRadius = 1.6.dp,
+            refractionHeight = 12.dp,
+            refractionAmount = 26.dp,
+            dispersion = 0.06f,
+            saturation = 1.14f,
+            brightness = 0.24f,
+            darkFraction = 0.70f,
+            highlightIntensity = 1.18f,
+            shadowOpacity = 0.22f,
         )
         val Prominent = VitroGlassSpec(
-            blurRadius = 3.dp,
-            refractionHeight = 12.dp,
-            refractionAmount = 24.dp,
-            dispersion = 0.045f,
-            saturation = 1.2f,
-            brightness = 0.45f,
-            darkFraction = 0.75f,
-            tint = Color(0xFFD6E2F0).copy(alpha = 0.14f),
-            highlightIntensity = 1.18f,
-            shadowOpacity = 0.28f,
+            blurRadius = 2.0.dp,
+            refractionHeight = 13.dp,
+            refractionAmount = 26.dp,
+            dispersion = 0.055f,
+            saturation = 1.22f,
+            brightness = 0.34f,
+            darkFraction = 0.72f,
+            tint = Color(0xFFD6E2F0).copy(alpha = 0.09f),
+            highlightIntensity = 1.22f,
+            shadowOpacity = 0.26f,
         )
     }
 }
@@ -103,8 +110,12 @@ data class VitroGlassSpec(
 class VitroBackdropState internal constructor(
     internal val layer: GraphicsLayer
 ) {
-    internal var originInWindow: Offset by mutableStateOf(Offset.Zero)
-    internal var sizePx: IntSize by mutableStateOf(IntSize.Zero)
+    internal var originInWindow: Offset = Offset.Zero
+    internal var sizePx: IntSize = IntSize.Zero
+}
+
+private class VitroOriginHolder {
+    var origin: Offset = Offset.Zero
 }
 
 val LocalVitroBackdrop = staticCompositionLocalOf<VitroBackdropState?> { null }
@@ -117,17 +128,26 @@ fun rememberVitroBackdrop(): VitroBackdropState {
 
 @Composable
 fun ProvideVitroBackdrop(
-    backdrop: VitroBackdropState,
+    backdrop: VitroBackdropState?,
     content: @Composable () -> Unit
 ) {
-    CompositionLocalProvider(LocalVitroBackdrop provides backdrop, content = content)
+    if (backdrop != null) {
+        CompositionLocalProvider(LocalVitroBackdrop provides backdrop, content = content)
+    } else {
+        content()
+    }
 }
 
 /**
  * Records the wrapped content into [backdrop]'s offscreen GPU GraphicsLayer so
  * sibling glass pills/bars floating above it can sample, blur, and refract it.
  */
-fun Modifier.vitroBackdropSource(backdrop: VitroBackdropState): Modifier =
+fun Modifier.vitroBackdropSource(
+    backdrop: VitroBackdropState,
+    enabled: Boolean = true
+): Modifier = if (!enabled) {
+    this
+} else {
     this
         .onGloballyPositioned { coords ->
             backdrop.originInWindow = coords.positionInWindow()
@@ -139,9 +159,11 @@ fun Modifier.vitroBackdropSource(backdrop: VitroBackdropState): Modifier =
             }
             drawLayer(backdrop.layer)
         }
+}
 
 /**
  * Vitro-style scroll edge softening under floating top/bottom glass chrome.
+ * Caches gradient brushes across steady scroll frames to avoid per-frame allocations.
  */
 fun Modifier.vitroScrollEdgeFade(
     topHeight: Dp = 0.dp,
@@ -149,36 +171,58 @@ fun Modifier.vitroScrollEdgeFade(
     edgeColor: Color = Color(0xFF06080B),
     topVisible: Boolean = true,
     bottomVisible: Boolean = true,
-): Modifier = drawWithContent {
-    drawContent()
-    val topPx = if (topVisible) topHeight.toPx() else 0f
+    topHeightCollapsePxProvider: () -> Float = { 0f },
+): Modifier = drawWithCache {
+    var cachedTopPx = -1f
+    var cachedTopBrush: Brush? = null
+    val topColors = listOf(
+        edgeColor.copy(alpha = 0.92f),
+        edgeColor.copy(alpha = 0.58f),
+        Color.Transparent
+    )
     val bottomPx = if (bottomVisible) bottomHeight.toPx() else 0f
-    if (topPx > 1f) {
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to edgeColor.copy(alpha = 0.92f),
-                0.55f to edgeColor.copy(alpha = 0.58f),
-                1f to Color.Transparent,
-                startY = 0f,
-                endY = topPx
-            ),
-            topLeft = Offset.Zero,
-            size = Size(size.width, topPx)
+    val bottomStartY = (size.height - bottomPx).coerceAtLeast(0f)
+    val bottomBrush = if (bottomPx > 1f) {
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.48f to edgeColor.copy(alpha = 0.55f),
+            1f to edgeColor.copy(alpha = 0.92f),
+            startY = bottomStartY,
+            endY = size.height
         )
-    }
-    if (bottomPx > 1f) {
-        val startY = (size.height - bottomPx).coerceAtLeast(0f)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.48f to edgeColor.copy(alpha = 0.55f),
-                1f to edgeColor.copy(alpha = 0.92f),
-                startY = startY,
-                endY = size.height
-            ),
-            topLeft = Offset(0f, startY),
-            size = Size(size.width, size.height - startY)
-        )
+    } else null
+
+    onDrawWithContent {
+        drawContent()
+        val topPx = if (topVisible) {
+            (topHeight.toPx() - topHeightCollapsePxProvider()).coerceAtLeast(0f)
+        } else 0f
+        if (topPx > 1f) {
+            if (cachedTopBrush == null || abs(topPx - cachedTopPx) > 0.5f) {
+                cachedTopPx = topPx
+                cachedTopBrush = Brush.verticalGradient(
+                    0f to topColors[0],
+                    0.55f to topColors[1],
+                    1f to topColors[2],
+                    startY = 0f,
+                    endY = topPx
+                )
+            }
+            cachedTopBrush?.let {
+                drawRect(
+                    brush = it,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, topPx)
+                )
+            }
+        }
+        if (bottomBrush != null && bottomPx > 1f) {
+            drawRect(
+                brush = bottomBrush,
+                topLeft = Offset(0f, bottomStartY),
+                size = Size(size.width, size.height - bottomStartY)
+            )
+        }
     }
 }
 
@@ -330,7 +374,7 @@ private fun buildVitroRenderEffect(
 
     val glassEffect = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
     val blurPx = spec.blurRadius.value * density
-    val sigma = blurPx * 0.57735f + 0.5f
+    val sigma = (blurPx * 0.50f + 0.5f).coerceAtMost(35f)
     return if (blurPx > 0.25f && sigma >= 0.6f) {
         val blur = RenderEffect.createBlurEffect(sigma, sigma, Shader.TileMode.CLAMP)
         RenderEffect.createChainEffect(glassEffect, blur)
@@ -339,11 +383,25 @@ private fun buildVitroRenderEffect(
     }
 }
 
+@RequiresApi(Build.VERSION_CODES.S)
+private fun buildBackdropBlurEffect(
+    blurRadius: Dp,
+    density: Float,
+): RenderEffect? {
+    val blurPx = blurRadius.value * density
+    val sigma = (blurPx * 0.50f + 0.5f).coerceAtMost(35f)
+    return if (blurPx > 0.25f && sigma >= 0.6f) {
+        RenderEffect.createBlurEffect(sigma, sigma, Shader.TileMode.CLAMP)
+    } else {
+        null
+    }
+}
+
 /**
  * Draws a real Vitro-calibrated Liquid Glass surface (refraction + blur + specular rim +
  * soft shadow) over the nearest [LocalVitroBackdrop] when available on Android 13+,
- * falling back cleanly to a calibrated translucent glass surface on older APIs or when no
- * backdrop host is present.
+ * real-time RenderEffect blur on Android 12 (API 31–32), and a calibrated frosted scrim
+ * fallback on API 26–30.
  */
 @Composable
 fun VitroRealGlassBox(
@@ -351,16 +409,24 @@ fun VitroRealGlassBox(
     cornerRadius: Dp = 26.dp,
     spec: VitroGlassSpec = VitroGlassSpec.Regular,
     pressProgressProvider: () -> Float = { 0f },
+    borderWidth: Dp = 0.85.dp,
+    verticalRimColors: List<Color>? = null,
+    shadowElevation: Dp = 0.dp,
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val backdrop = LocalVitroBackdrop.current
+    val lowPowerMode = LocalPowerSaveMode.current
     val density = LocalDensity.current
     val densityPx = density.density
     val cornerRadiusPx = with(density) { cornerRadius.toPx() }
     val shadowOffsetPx = with(density) { spec.shadowOffset.toPx() }
+    val clipShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
-    val canUseAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backdrop != null
+    val allowLiveBackdrop = backdrop != null && !lowPowerMode
+    val wantsRefraction = spec.refractionAmount > 0.1.dp
+    val canUseAgsl = allowLiveBackdrop && wantsRefraction && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val canUseApi31Blur = allowLiveBackdrop && !canUseAgsl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val runtimeShader = remember(canUseAgsl) {
         if (canUseAgsl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching { RuntimeShader(VITRO_SINGLE_GLASS_AGSL) }.getOrNull()
@@ -369,31 +435,55 @@ fun VitroRealGlassBox(
         }
     }
 
-    var myWindowOrigin by remember { mutableStateOf(Offset.Zero) }
+    val originHolder = remember { VitroOriginHolder() }
     var mySize by remember { mutableStateOf(Size.Zero) }
 
     Box(
         modifier = modifier
+            .then(
+                if (shadowElevation > 0.dp) {
+                    Modifier.shadow(
+                        elevation = shadowElevation,
+                        shape = clipShape,
+                        clip = false,
+                        ambientColor = Color.Black,
+                        spotColor = Color.Black
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .onGloballyPositioned { coords ->
-                myWindowOrigin = coords.positionInWindow()
-                mySize = Size(coords.size.width.toFloat(), coords.size.height.toFloat())
+                originHolder.origin = coords.positionInWindow()
+                val w = coords.size.width.toFloat()
+                val h = coords.size.height.toFloat()
+                if (mySize.width != w || mySize.height != h) {
+                    mySize = Size(w, h)
+                }
             }
-            .drawBehind {
-                if (spec.shadowOpacity > 0.005f) {
-                    val r = cornerRadiusPx.coerceAtMost(min(size.width, size.height) * 0.5f)
-                    val cr = CornerRadius(r, r)
-                    drawRoundRect(
-                        color = Color.Black.copy(alpha = spec.shadowOpacity * 0.55f),
-                        topLeft = Offset(0f, shadowOffsetPx * 0.45f),
-                        size = size,
-                        cornerRadius = cr
-                    )
-                    drawRoundRect(
-                        color = Color.Black.copy(alpha = spec.shadowOpacity * 0.35f),
-                        topLeft = Offset(-1.dp.toPx(), shadowOffsetPx * 0.85f),
-                        size = Size(size.width + 2.dp.toPx(), size.height + 1.dp.toPx()),
-                        cornerRadius = CornerRadius(r + 1.dp.toPx(), r + 1.dp.toPx())
-                    )
+            .drawWithCache {
+                val r = cornerRadiusPx.coerceAtMost(min(size.width, size.height) * 0.5f)
+                val cr = CornerRadius(r, r)
+                val expandedCr = CornerRadius(r + 1.dp.toPx(), r + 1.dp.toPx())
+                val padX = 1.dp.toPx()
+                val padY = 1.dp.toPx()
+                val c1 = Color.Black.copy(alpha = spec.shadowOpacity * 0.55f)
+                val c2 = Color.Black.copy(alpha = spec.shadowOpacity * 0.35f)
+                onDrawBehind {
+                    if (shadowElevation <= 0.dp && spec.shadowOpacity > 0.005f) {
+                        drawRoundRect(
+                            color = c1,
+                            topLeft = Offset(0f, shadowOffsetPx * 0.45f),
+                            size = size,
+                            cornerRadius = cr
+                        )
+                        drawRoundRect(
+                            color = c2,
+                            topLeft = Offset(-padX, shadowOffsetPx * 0.85f),
+                            size = Size(size.width + padX * 2f, size.height + padY),
+                            cornerRadius = expandedCr
+                        )
+                    }
                 }
             },
         contentAlignment = contentAlignment
@@ -439,8 +529,8 @@ fun VitroRealGlassBox(
                     }
                     .drawBehind {
                         if (backdrop.sizePx.width > 0 && backdrop.sizePx.height > 0) {
-                            val dx = myWindowOrigin.x - backdrop.originInWindow.x
-                            val dy = myWindowOrigin.y - backdrop.originInWindow.y
+                            val dx = originHolder.origin.x - backdrop.originInWindow.x
+                            val dy = originHolder.origin.y - backdrop.originInWindow.y
                             clipRect(0f, 0f, size.width, size.height) {
                                 translate(left = -dx, top = -dy) {
                                     drawLayer(backdrop.layer)
@@ -455,83 +545,151 @@ fun VitroRealGlassBox(
                         }
                     }
             )
-            // Crisp hairline specular overlay for ultra-clean optical definition over dark backgrounds
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .vitroSpecularRim(
+                        cornerRadiusPx = cornerRadiusPx,
+                        borderWidth = borderWidth,
+                        verticalRimColors = verticalRimColors,
+                        highlightIntensity = spec.highlightIntensity,
+                        detailedDefault = true
+                    )
+            )
+        } else if (canUseApi31Blur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val api31Blur = remember(spec.blurRadius, densityPx) {
+                runCatching { buildBackdropBlurEffect(spec.blurRadius, densityPx)?.asComposeRenderEffect() }.getOrNull()
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(clipShape)
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                        renderEffect = api31Blur
+                    }
                     .drawBehind {
-                        val stroke = 0.85.dp.toPx()
-                        val r = cornerRadiusPx.coerceAtMost(min(size.width, size.height) * 0.5f)
-                        val rimBrush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.34f * spec.highlightIntensity),
-                                Color.White.copy(alpha = 0.11f),
-                                Color.White.copy(alpha = 0.05f),
-                                Color.White.copy(alpha = 0.24f * spec.highlightIntensity),
-                            ),
-                            start = Offset.Zero,
-                            end = Offset(size.width, size.height)
-                        )
-                        drawRoundRect(
-                            brush = rimBrush,
-                            topLeft = Offset(stroke * 0.5f, stroke * 0.5f),
-                            size = Size(
-                                (size.width - stroke).coerceAtLeast(0f),
-                                (size.height - stroke).coerceAtLeast(0f)
-                            ),
-                            cornerRadius = CornerRadius(r, r),
-                            style = Stroke(width = stroke)
-                        )
+                        if (backdrop != null && backdrop.sizePx.width > 0 && backdrop.sizePx.height > 0) {
+                            val dx = originHolder.origin.x - backdrop.originInWindow.x
+                            val dy = originHolder.origin.y - backdrop.originInWindow.y
+                            clipRect(0f, 0f, size.width, size.height) {
+                                translate(left = -dx, top = -dy) {
+                                    drawLayer(backdrop.layer)
+                                }
+                            }
+                        }
                     }
             )
-        } else {
-            // Clean fallback for API 26–32 or screens without a VitroBackdrop
+            val tintFill = if (spec.tint.isSpecified) spec.tint else Color(0xFF16161A).copy(alpha = 0.68f)
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .clip(clipShape)
                     .drawBehind {
                         val r = cornerRadiusPx.coerceAtMost(min(size.width, size.height) * 0.5f)
                         val cr = CornerRadius(r, r)
-                        val tintOverlay = if (spec.tint.isSpecified) spec.tint else Color.Transparent
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
+                        drawRoundRect(color = tintFill, cornerRadius = cr)
+                        val press = pressProgressProvider().coerceIn(0f, 1.2f)
+                        if (press > 0.01f) {
+                            drawRoundRect(color = Color.White.copy(alpha = 0.08f * press), cornerRadius = cr)
+                        }
+                    }
+                    .vitroSpecularRim(
+                        cornerRadiusPx = cornerRadiusPx,
+                        borderWidth = borderWidth,
+                        verticalRimColors = verticalRimColors,
+                        highlightIntensity = spec.highlightIntensity,
+                        detailedDefault = false
+                    )
+            )
+        } else {
+            // API < 31, low-power fast path, or no backdrop host: calibrated single-pass frosted scrim
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawWithCache {
+                        val r = cornerRadiusPx.coerceAtMost(min(size.width, size.height) * 0.5f)
+                        val cr = CornerRadius(r, r)
+                        val fallbackBrush = if (!spec.fallbackScrimColor.isSpecified) {
+                            Brush.verticalGradient(
                                 0f to Color.White.copy(alpha = 0.13f),
                                 0.5f to Color.White.copy(alpha = 0.08f),
                                 1f to Color.White.copy(alpha = 0.05f)
-                            ),
-                            cornerRadius = cr
-                        )
-                        if (tintOverlay.alpha > 0f) {
-                            drawRoundRect(color = tintOverlay, cornerRadius = cr)
-                        }
-                        val press = pressProgressProvider().coerceIn(0f, 1.2f)
-                        if (press > 0.01f) {
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.10f * press),
-                                cornerRadius = cr
                             )
+                        } else null
+                        val tintOverlay = if (spec.tint.isSpecified) spec.tint else Color.Transparent
+                        onDrawBehind {
+                            if (spec.fallbackScrimColor.isSpecified) {
+                                drawRoundRect(color = spec.fallbackScrimColor, cornerRadius = cr)
+                            } else if (fallbackBrush != null) {
+                                drawRoundRect(brush = fallbackBrush, cornerRadius = cr)
+                                if (tintOverlay.alpha > 0f) {
+                                    drawRoundRect(color = tintOverlay, cornerRadius = cr)
+                                }
+                            }
+                            val press = pressProgressProvider().coerceIn(0f, 1.2f)
+                            if (press > 0.01f) {
+                                drawRoundRect(color = Color.White.copy(alpha = 0.10f * press), cornerRadius = cr)
+                            }
                         }
-                        val stroke = 0.9.dp.toPx()
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.30f),
-                                    Color.White.copy(alpha = 0.08f),
-                                    Color.White.copy(alpha = 0.20f)
-                                )
-                            ),
-                            topLeft = Offset(stroke * 0.5f, stroke * 0.5f),
-                            size = Size(
-                                (size.width - stroke).coerceAtLeast(0f),
-                                (size.height - stroke).coerceAtLeast(0f)
-                            ),
-                            cornerRadius = cr,
-                            style = Stroke(width = stroke)
-                        )
                     }
+                    .vitroSpecularRim(
+                        cornerRadiusPx = cornerRadiusPx,
+                        borderWidth = borderWidth,
+                        verticalRimColors = verticalRimColors,
+                        highlightIntensity = spec.highlightIntensity,
+                        detailedDefault = false
+                    )
             )
         }
 
         content()
+    }
+}
+
+private fun Modifier.vitroSpecularRim(
+    cornerRadiusPx: Float,
+    borderWidth: Dp,
+    verticalRimColors: List<Color>?,
+    highlightIntensity: Float,
+    detailedDefault: Boolean
+): Modifier = drawWithCache {
+    val strokePx = borderWidth.toPx()
+    val strokeStyle = Stroke(width = strokePx)
+    val r = cornerRadiusPx.coerceAtMost(min(size.width, size.height) * 0.5f)
+    val cr = CornerRadius(r, r)
+    val halfStroke = strokePx * 0.5f
+    val rectSize = Size(
+        (size.width - strokePx).coerceAtLeast(0f),
+        (size.height - strokePx).coerceAtLeast(0f)
+    )
+    val rimBrush = when {
+        verticalRimColors != null -> Brush.verticalGradient(colors = verticalRimColors)
+        detailedDefault -> Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.34f * highlightIntensity),
+                Color.White.copy(alpha = 0.11f),
+                Color.White.copy(alpha = 0.05f),
+                Color.White.copy(alpha = 0.24f * highlightIntensity)
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+        else -> Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.30f),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.20f)
+            )
+        )
+    }
+    onDrawBehind {
+        drawRoundRect(
+            brush = rimBrush,
+            topLeft = Offset(halfStroke, halfStroke),
+            size = rectSize,
+            cornerRadius = cr,
+            style = strokeStyle
+        )
     }
 }

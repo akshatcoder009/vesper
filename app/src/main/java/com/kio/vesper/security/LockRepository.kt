@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.kio.vesper.data.GlassStyle
 import com.kio.vesper.data.LockMethod
 import com.kio.vesper.data.LockSettingsState
 import com.kio.vesper.data.RelockTimeout
@@ -85,6 +86,13 @@ class LockRepository private constructor(context: Context) {
             )
         }.getOrDefault(RelockTimeout.IMMEDIATE)
 
+        val glassStyle = runCatching {
+            GlassStyle.valueOf(
+                prefs.getString(KEY_GLASS_STYLE, GlassStyle.FULL_GLASSY.name)
+                    ?: GlassStyle.FULL_GLASSY.name
+            )
+        }.getOrDefault(GlassStyle.FULL_GLASSY)
+
         val locked = prefs.getStringSet(KEY_LOCKED_PACKAGES, emptySet())?.toSet() ?: emptySet()
         val now = SystemClock.elapsedRealtime()
         val bootCount = currentBootCount()
@@ -116,6 +124,7 @@ class LockRepository private constructor(context: Context) {
             maxBrightness = prefs.getBoolean(KEY_MAX_BRIGHTNESS, false),
             showAppInfo = prefs.getBoolean(KEY_SHOW_APP_INFO, true),
             hapticFeedback = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true),
+            glassStyle = glassStyle,
             failedAttempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0),
             lockoutUntilElapsed = lockoutUntil
         )
@@ -323,6 +332,17 @@ class LockRepository private constructor(context: Context) {
         }
     }
 
+    fun setGlassStyle(style: GlassStyle) {
+        synchronized(stateLock) {
+            _state.update { it.copy(glassStyle = style) }
+        }
+        persistScope.launch {
+            synchronized(stateLock) {
+                prefs.edit().putString(KEY_GLASS_STYLE, style.name).apply()
+            }
+        }
+    }
+
     private fun pbkdf2(secret: String, salt: ByteArray): ByteArray {
         val spec = PBEKeySpec(secret.toCharArray(), salt, PBKDF2_ITERATIONS, HASH_BITS)
         return try {
@@ -351,6 +371,7 @@ class LockRepository private constructor(context: Context) {
         private const val KEY_MAX_BRIGHTNESS = "max_brightness"
         private const val KEY_SHOW_APP_INFO = "show_app_info"
         private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"
+        private const val KEY_GLASS_STYLE = "glass_style"
         private const val KEY_FAILED_ATTEMPTS = "failed_attempts"
         private const val KEY_LOCKOUT_UNTIL = "lockout_until_elapsed"
         private const val KEY_LOCKOUT_ACTIVE = "lockout_active"

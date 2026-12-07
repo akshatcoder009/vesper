@@ -19,9 +19,10 @@ import kotlinx.coroutines.withContext
 object InstalledAppsLoader {
 
     private const val MAX_CACHED_ICONS = 72
-    private const val ICON_SIZE_PX = 96
+    private const val ICON_SIZE_PX = 128
 
     private val iconCache = object : LruCache<String, ImageBitmap>(MAX_CACHED_ICONS) {}
+    private val labelCache = HashMap<String, String>()
 
     @Volatile
     private var cachedApps: List<InstalledAppItem>? = null
@@ -37,6 +38,10 @@ object InstalledAppsLoader {
                 compareByDescending<InstalledAppItem> { it.isLocked }
                     .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }
             )
+    }
+
+    fun getCachedLabel(packageName: String): String? = synchronized(labelCache) {
+        labelCache[packageName]
     }
 
     fun getCachedIcon(packageName: String): ImageBitmap? = synchronized(iconCache) {
@@ -92,6 +97,12 @@ object InstalledAppsLoader {
         }
 
         items.sortWith(compareByDescending<InstalledAppItem> { it.isLocked }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        synchronized(labelCache) {
+            for (i in 0 until items.size) {
+                val item = items[i]
+                labelCache[item.packageName] = item.label
+            }
+        }
         cachedApps = items
         items
     }
@@ -99,21 +110,39 @@ object InstalledAppsLoader {
     suspend fun warmLaunchableApps(context: Context, lockedPackages: Set<String>) {
         val items = loadLaunchableApps(context, lockedPackages)
         val appContext = context.applicationContext
-        val pm = appContext.packageManager
-        val topCount = minOf(items.size, 12)
-        for (i in 0 until topCount) {
-            val pkg = items[i].packageName
-            if (getCachedIcon(pkg) == null) {
-                runCatching {
-                    val drawable = pm.getApplicationIcon(pkg)
-                    val bitmap = drawableToBitmap(drawable, ICON_SIZE_PX)
-                    val imageBitmap = bitmap.asImageBitmap()
-                    synchronized(iconCache) {
-                        iconCache.put(pkg, imageBitmap)
-                    }
-                }
+        withContext(Dispatchers.IO) {
+            val pm = appContext.packageManager
+            val topCount = minOf(items.size, 12)
+            for (i in 0 until topCount) {
+                cacheAppIconSync(pm, items[i].packageName)
             }
         }
+    }
+
+    suspend fun prewarmLockedPackages(context: Context, lockedPackages: Set<String>) {
+        if (lockedPackages.isEmpty()) return
+        val appContext = context.applicationContext
+        withContext(Dispatchers.IO) {
+            val pm = appContext.packageManager
+            for (pkg in lockedPackages) {
+                getAppLabel(appContext, pkg)
+                cacheAppIconSync(pm, pkg)
+            }
+        }
+    }
+
+    private fun cacheAppIconSync(pm: PackageManager, pkg: String): ImageBitmap? {
+        getCachedIcon(pkg)?.let { return it }
+        return runCatching {
+            val drawable = pm.getApplicationIcon(pkg)
+            val bitmap = drawableToBitmap(drawable, ICON_SIZE_PX)
+            val imageBitmap = bitmap.asImageBitmap()
+            imageBitmap.prepareToDraw()
+            synchronized(iconCache) {
+                iconCache.put(pkg, imageBitmap)
+            }
+            imageBitmap
+        }.getOrNull()
     }
 
     suspend fun loadAppIcon(context: Context, packageName: String): ImageBitmap? {
@@ -124,6 +153,7 @@ object InstalledAppsLoader {
                 val drawable = appContext.packageManager.getApplicationIcon(packageName)
                 val bitmap = drawableToBitmap(drawable, ICON_SIZE_PX)
                 val imageBitmap = bitmap.asImageBitmap()
+                imageBitmap.prepareToDraw()
                 synchronized(iconCache) {
                     iconCache.put(packageName, imageBitmap)
                 }
@@ -132,9 +162,17 @@ object InstalledAppsLoader {
         }
     }
 
+    suspend fun loadAppLabel(context: Context, packageName: String): String {
+        getCachedLabel(packageName)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            getAppLabel(context, packageName)
+        }
+    }
+
     fun getAppLabel(context: Context, packageName: String): String {
+        getCachedLabel(packageName)?.let { return it }
         val appContext = context.applicationContext
-        return runCatching {
+        val resolved = runCatching {
             val pm = appContext.packageManager
             val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
@@ -144,6 +182,10 @@ object InstalledAppsLoader {
             }
             pm.getApplicationLabel(appInfo).toString()
         }.getOrDefault(packageName)
+        synchronized(labelCache) {
+            labelCache[packageName] = resolved
+        }
+        return resolved
     }
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {

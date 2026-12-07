@@ -3,31 +3,32 @@
 A minimal, security-hardened Android App Lock crafted by **kio** with **Kotlin**, **Jetpack Compose**, and a custom native **Liquid Glass** UI engine (AGSL shader backdrop + frosted glass surfaces + Apple-inspired fluid animations).
 
 - **Package ID:** `com.kio.vesper`
-- **Version:** `1.1.0` (`versionCode = 2`)
+- **Version:** `1.2.0` (`versionCode = 3`)
 - **Min / Compile / Target SDK:** `26` / `34` / `34`
-- **Prebuilt APK:** [`release/Vesper.apk`](release/Vesper.apk) (R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
+- **Prebuilt APK:** [`release/Vesper.apk`](release/Vesper.apk) (`1.33 MB`, R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
 
 ---
 
 ## Features
 
 - **PIN & Pattern Only:**
-  - **PIN:** 4–8 digit numeric PIN with instant touch-down circular glass keys (`76dp × 76dp`), dynamic expanding indicator capsule, auto-submit on exact PIN length when unlocking, and haptic feedback.
-  - **Pattern:** 3×3 frosted glass grid with instant `ACTION_DOWN` node capture, automatic intermediate dot snapping, glowing path stroke, and shake-on-error feedback.
+  - **Material You Lock Keypad (`PinLockPad.kt`):** Clean `#000000` AMOLED password screen featuring `84dp` circular Material digit keys (`#2F3134`), light `#E2E4E9` Backspace and Confirm (`→`) action keys, `22dp` squircle touch-down spring morphing (`awaitFirstDown` instant capture), dynamic pill dot capsule, and auto-unlock on exact stored PIN length.
+  - **Pattern:** Monochrome 3×3 frosted glass grid (`PatternLockView.kt`) with instant `ACTION_DOWN` node capture, automatic intermediate dot snapping, glowing path stroke, and shake-on-error feedback.
+- **Obsidian Titanium Vault UI & Selectable Glass Styles (`AppsScreen.kt`, `SettingsScreen.kt`):**
+  - **Magnetic Slide-to-Latch (`AppLockGlassRow`):** Full-width `#0A0B0D` Obsidian Titanium list with magnetic horizontal slide-to-lock (`52dp` detent + confirm haptic), subtle `#D4B483` brushed champagne left-edge lock bar & badge on protected apps, and isolated per-tab `LazyListState` memory across `All apps`, `Locked`, and `System`.
+  - **Appearance Customization (`GlassStyle`):** Switch cleanly between **Full Glassy** (colorless, ultra-transparent optical refraction) and **Blurred** (`24.dp` frosted backdrop blur) across search bars, circular top chrome, the floating bottom dock, and Settings sheets (`Settings → Appearance → Glass style`).
 - **Choreographed Liquid Glass Motion System:**
   - **Vesper Brand Intro (`VesperIntro.kt`):** Precision `PathMeasure` V-seal stroke draw, spring-settled twilight apex dot, staggered `"Vesper"` wordmark with optical tracking compression, and a diagonal liquid-titanium sheen sweep (`CompositingStrategy.Offscreen` + `BlendMode.SrcAtop`).
   - **First-Time Setup Welcome (`VesperSetupWelcome`):** Plays the Vesper intro into a cascading `"Let's set it up."` welcome sequence (`by kio`) before credential creation and permissions, then hands off into the main menu ladder shuffle.
-  - **Global Lock Entrance (`LockGateContent.kt`, `PinLockPad.kt`, `PatternLockView.kt`):** Accelerating one-by-one ladder entrance for PIN keys / Pattern grid paired with lock badge, title, and subtitle animations across both Vesper and all external locked apps.
-  - **Unlock-to-Menu Ladder Shuffle (`AppsScreen.kt`):** On unlocking Vesper, the lock gate smoothly dissolves upward while app rows emerge as hovering rounded frosted glass cards in a ladder shuffle and dock one-by-one into the unified glass list (with pre-warmed app list and top 12 icons).
-  - **Spatial Depth Navigation (`MainActivity.kt`, `SettingsScreen.kt`, `ChangeCredentialScreen.kt`):** Depth cross-dissolves and symmetric forward/back spatial cascades across Main Menu ↔ Settings (featuring a minimal `vesper · by kio` footer) ↔ Change PIN/Pattern.
+  - **Global Lock Entrance (`LockGateContent.kt`):** Smooth accelerating keypad ladder wave paired with GPU-prewarmed external app icon badge reveal (`0.004f` RenderThread pre-warm + `prepareToDraw()` + hardware rounded outline) across both self-lock and locked external apps.
+  - **Unlock-to-Menu & Navigation Ladder (`AppsScreen.kt`, `MainActivity.kt`):** Smooth dissolve from lock screen into hovering-card ladder shuffle when unlocking Vesper or returning from Settings, with symmetric spatial depth navigation across Main Menu ↔ Settings (`vesper · by kio`) ↔ Change PIN/Pattern.
 - **Re-lock Timeouts:**
   - `Immediately` (re-locks the instant you leave the app or open another app/Home/Vesper)
   - `When screen turns off`
   - `1 minute`, `5 minutes`, `15 minutes`, `30 minutes`, `1 hour`
-- **Per-App Lock Selector:** Searchable glass capsule bar (`All apps`, `Locked`, `System` classic iOS sliding-lens segmented pill control) with smooth `AnimatedContent` / `animateItem()` transitions and iOS 27 spring toggle switches (`LiquidGlassSwitch`).
-- **Real Optical Liquid Glass (`VitroGlass.kt`, `LiquidGlass.kt`):** Vitro-calibrated AGSL `RuntimeShader` on Android 13+ (API 33+) sampling the live scrolling `GraphicsLayer` backdrop for rim refraction, chromatic dispersion, specular highlights, and progressive scroll-edge softening under floating top glass pills, paired with iOS grouped inset cards (`ContinuousRoundedShape`) and colored iOS Settings icon badges.
-- **Self-Protection:** Optional lock on Vesper itself (`Lock Vesper itself`, enabled by default) + `FLAG_SECURE` on both `MainActivity` and `LockActivity` to prevent Recents thumbnails and screenshots.
-- **Lock Screen Customization:** Maximum brightness boost, toggleable app name & icon visibility on the lock screen, and toggleable haptic feedback.
+- **Real Optical Liquid Glass (`VitroGlass.kt`, `LiquidGlass.kt`):** Vitro-calibrated AGSL `RuntimeShader` on Android 13+ (API 33+) sampling the live scrolling `GraphicsLayer` backdrop for rim refraction, specular highlights, and cached scroll-edge softening, paired with iOS grouped inset cards and multi-tone Settings icon badges.
+- **Self-Protection:** Optional lock on Vesper itself (`Lock Vesper itself`, enabled by default) + `FLAG_SECURE` enforced on both `MainActivity` and `LockActivity` to block screenshots and hide Recents previews.
+- **Lock Screen Customization:** Maximum brightness boost, toggleable app name & icon visibility on external lock screens, and toggleable haptic feedback.
 - **AMOLED Vector Icon:** Pure `#000000` AMOLED black adaptive background with crisp `#FFFFFF` vector V-aperture symbol (`ic_launcher_foreground.xml`).
 
 ---
@@ -38,13 +39,14 @@ A minimal, security-hardened Android App Lock crafted by **kio** with **Kotlin**
    - On Android 13+ (API 33+), runs `CLOUDY_DARK_GLASS_AGSL` (`RuntimeShader` with fast polynomial falloff) inside a `0.25x` (`Modifier.layout` + `CompositingStrategy.Offscreen`) GPU layer upscaled 4× bilinearly (16× fewer pixel shader invocations, zero `BoxWithConstraints` subcomposition).
    - Throttled to ~15fps only while `Lifecycle.State.RESUMED` on animated screens, static (`animated = false`) on scrollable list screens (`AppsScreen`, `SettingsScreen`), and automatically static when Android Battery Saver (`PowerManager.isPowerSaveMode`) is active.
    - Respects system reduced motion (`ANIMATOR_DURATION_SCALE == 0f`) via `LocalReducedMotion` `ContentObserver`.
-2. **Zero-Recomposition Animation & Low-Overdraw Glass (`LiquidGlass.kt`):**
-   - All animation clocks and `State<Float>` values are sampled strictly inside `graphicsLayer` / `Canvas` / `drawBehind` / `drawWithContent` lambdas — zero per-frame Compose recompositions or text relayouts, and `withFrameNanos` cold-start alignment prevents Frame 1 drop.
-   - `LiquidGlassSurfaceInternal` renders in 2 resting shader passes (3-stop gradient body + unified titanium specular rim) with conditional tap glow.
+2. **Zero-Recomposition & Low-Power Fast Paths (`VitroGlass.kt`, `LiquidGlass.kt`, `Theme.kt`):**
+   - All animation clocks and `State<Float>` values sample strictly inside `graphicsLayer` / `Canvas` / `drawWithCache` lambdas — zero per-frame Compose recompositions or `Brush`/`Stroke` allocations during scroll, keypad touch morphing, or pattern dragging.
+   - `LocalPowerSaveMode` automatically bypasses heavy offscreen `vitroBackdropSource` recording and multi-pass blur when Android Battery Saver is active, dropping smoothly to single-pass frosted surfaces.
+   - Lock screen PIN mode (`LockMethod.PIN`) skips full-screen backdrop layer capture completely on `#000000` black screens.
 3. **R8 Full Mode Minification (`proguard-rules.pro`, `gradle.properties`):**
-   - Built with `android.enableR8.fullMode=true`, `resourceConfigurations += listOf("en")`, and AAPT2 Manifest keep rules for minimal DEX & APK footprint (`1.28 MB`).
-4. **Smoked Obsidian Palette (`Theme.kt`):**
-   - Always dark smoked charcoal/titanium (`#040507` surface, `#D6E2F0` silver-titanium primary, `#A4D4D8` subtle accent) across both system light and dark modes.
+   - Built with `android.enableR8.fullMode=true`, `resourceConfigurations += listOf("en")`, and AAPT2 Manifest keep rules for minimal DEX & APK footprint (`1.33 MB`).
+4. **Obsidian Titanium Palette (`Theme.kt`):**
+   - Smoked obsidian (`#040507` / `#0A0B0D` canvas, `#F3F6FA` titanium text, `#D4B483` brushed champagne accent on Vault chrome) with `#000000` AMOLED black reserved for the Material You lock screen.
 
 ---
 
@@ -58,10 +60,10 @@ A minimal, security-hardened Android App Lock crafted by **kio** with **Kotlin**
   - Thread-safe session tracking using `SystemClock.elapsedRealtime()` (immune to wall-clock tampering).
   - Supports multi-window / split-screen focus loss (`MainActivity.onWindowFocusChanged`) and `AccessibilityWindowInfo` multi-pane window inspection.
   - Keyed `LockGateContent` by `(targetPackageState, launchGeneration)` inside `LockActivity` (`singleInstance`, isolated `taskAffinity="com.kio.vesper.lock"`, `excludeFromRecents="true"`).
-- **Zero-Idle-Waste App Detection (`AppLockMonitorService.kt`, `AppLockAccessibilityService.kt`):**
-  - **Dual Mode:** Uses `AppLockAccessibilityService` (`TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent="false"`, `notificationTimeout="0"`) for instant launch detection when enabled, and falls back to `UsageStatsManager` (`UsageEvents`) foreground service (`specialUse`) when Accessibility is off.
+- **Zero-Idle-Waste & Low-IPC Background Engine (`AppLockMonitorService.kt`, `AppLockAccessibilityService.kt`):**
+  - **Dual Mode:** Uses `AppLockAccessibilityService` (`TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent="false"`, `notificationTimeout="0"`) for instant launch detection when enabled, skipping `AccessibilityWindowInfo` root Binder IPC unless true multi-window (`>= 2` application panes) is active; falls back to `UsageStatsManager` foreground polling when Accessibility is off.
   - **Battery Optimization:** `UsageEvents` polling cancels completely whenever the screen turns off, Keyguard is locked, 0 apps are locked (`stopSelf()`), or `AppLockAccessibilityService` is actively connected.
-  - **Bounded Memory (`InstalledAppsLoader.kt`, `AppLockApplication.kt`):** Pre-warms launchable apps & top 12 icons on unlock into a `72`-entry `LruCache`, automatically cleared on `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)`.
+  - **Pre-Warmed & Bounded Memory (`InstalledAppsLoader.kt`, `AppLockApplication.kt`):** Pre-warms launchable apps, top icons, and `lockedPackages` icons/labels asynchronously on `Dispatchers.IO` (`prepareToDraw()`), retaining the `72`-entry `LruCache` across normal app switches and clearing only under `TRIM_MEMORY_MODERATE` or higher memory pressure.
 
 ---
 

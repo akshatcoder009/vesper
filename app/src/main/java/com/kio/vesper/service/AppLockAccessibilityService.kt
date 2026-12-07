@@ -30,22 +30,34 @@ class AppLockAccessibilityService : AccessibilityService() {
         if (event == null) return
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         if (!::sessionManager.isInitialized) return
+        val repoState = repository.state.value
+        val lockedPackages = repoState.lockedPackages
+        if (!repoState.setupCompleted || lockedPackages.isEmpty()) return
         if (keyguardManager.isKeyguardLocked) return
 
         // Ignore transient popups / toasts when isFullScreen is explicitly false and package isn't locked
         val pkg = event.packageName?.toString() ?: return
-        val isLockedTarget = repository.state.value.lockedPackages.contains(pkg)
+        val isLockedTarget = lockedPackages.contains(pkg)
         if (!event.isFullScreen && !isLockedTarget) {
             return
         }
 
         sessionManager.onForegroundPackageObserved(pkg)
 
-        // Also inspect interactive split-screen / multi-window application panes
-        val currentWindows = runCatching { windows }.getOrNull()
-        if (!currentWindows.isNullOrEmpty() && currentWindows.size > 1) {
-            val visibleApps = HashSet<String>(currentWindows.size)
-            for (win in currentWindows) {
+        // Only query win.root Binder IPC when >= 2 TYPE_APPLICATION windows are present (split-screen/freeform).
+        if (isLockedTarget && !sessionManager.isPackageUnlocked(pkg)) return
+        val currentWindows = runCatching { windows }.getOrNull() ?: return
+        var appWindowCount = 0
+        for (i in 0 until currentWindows.size) {
+            if (currentWindows[i].type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                appWindowCount++
+                if (appWindowCount > 1) break
+            }
+        }
+        if (appWindowCount > 1) {
+            val visibleApps = HashSet<String>(appWindowCount)
+            for (i in 0 until currentWindows.size) {
+                val win = currentWindows[i]
                 if (win.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
                     val winPkg = win.root?.packageName?.toString()
                     if (!winPkg.isNullOrBlank()) {

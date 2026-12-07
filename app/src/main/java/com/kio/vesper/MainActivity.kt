@@ -46,6 +46,7 @@ import com.kio.vesper.ui.screens.SettingsScreen
 import com.kio.vesper.ui.theme.PixelAppLockTheme
 import com.kio.vesper.util.InstalledAppsLoader
 import com.kio.vesper.util.PermissionHelper
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val AppleNavEasing = CubicBezierEasing(0.16f, 1f, 0.22f, 1f)
@@ -76,6 +77,18 @@ class MainActivity : ComponentActivity() {
                 val state by repository.state.collectAsState()
                 LaunchedEffect(state.setupCompleted, state.lockSelf) {
                     updateSecureFlag(state.setupCompleted && state.lockSelf)
+                }
+
+                // Pre-warm package list & visible icons while user completes intro/PIN so
+                // unlock-into-AppsScreen never stalls on PackageManager IPC or bitmap decodes.
+                LaunchedEffect(showSelfLock, state.setupCompleted) {
+                    if (showSelfLock && state.setupCompleted) {
+                        delay(360L)
+                        InstalledAppsLoader.warmLaunchableApps(
+                            this@MainActivity,
+                            repository.state.value.lockedPackages
+                        )
+                    }
                 }
 
                 val navController = rememberNavController()
@@ -116,38 +129,38 @@ class MainActivity : ComponentActivity() {
                             navController = navController,
                             startDestination = startDestination,
                             enterTransition = {
-                                fadeIn(tween(280, easing = AppleNavEasing)) +
+                                fadeIn(tween(340, easing = AppleNavEasing)) +
                                     scaleIn(
-                                        initialScale = 0.955f,
-                                        animationSpec = tween(330, easing = AppleNavEasing)
+                                        initialScale = 0.96f,
+                                        animationSpec = tween(390, easing = AppleNavEasing)
                                     ) +
                                     slideInVertically(
-                                        animationSpec = tween(300, easing = AppleNavEasing),
+                                        animationSpec = tween(360, easing = AppleNavEasing),
                                         initialOffsetY = { it / 32 }
                                     )
                             },
                             exitTransition = {
-                                fadeOut(tween(200, easing = AppleNavEasing)) +
+                                fadeOut(tween(250, easing = AppleNavEasing)) +
                                     scaleOut(
-                                        targetScale = 1.03f,
-                                        animationSpec = tween(260, easing = AppleNavEasing)
+                                        targetScale = 1.028f,
+                                        animationSpec = tween(310, easing = AppleNavEasing)
                                     )
                             },
                             popEnterTransition = {
-                                fadeIn(tween(280, easing = AppleNavEasing)) +
+                                fadeIn(tween(340, easing = AppleNavEasing)) +
                                     scaleIn(
-                                        initialScale = 1.025f,
-                                        animationSpec = tween(320, easing = AppleNavEasing)
+                                        initialScale = 1.022f,
+                                        animationSpec = tween(380, easing = AppleNavEasing)
                                     )
                             },
                             popExitTransition = {
-                                fadeOut(tween(210, easing = AppleNavEasing)) +
+                                fadeOut(tween(260, easing = AppleNavEasing)) +
                                     scaleOut(
-                                        targetScale = 0.955f,
-                                        animationSpec = tween(260, easing = AppleNavEasing)
+                                        targetScale = 0.96f,
+                                        animationSpec = tween(320, easing = AppleNavEasing)
                                     ) +
                                     slideOutVertically(
-                                        animationSpec = tween(260, easing = AppleNavEasing),
+                                        animationSpec = tween(320, easing = AppleNavEasing),
                                         targetOffsetY = { it / 28 }
                                     )
                             }
@@ -225,11 +238,13 @@ class MainActivity : ComponentActivity() {
                                     sessionManager.markSelfUnlocked()
                                     unlockRevealToken++
                                     isSelfVerifiedTransitioning = true
-                                    lifecycleScope.launch {
-                                        InstalledAppsLoader.warmLaunchableApps(
-                                            this@MainActivity,
-                                            repository.state.value.lockedPackages
-                                        )
+                                    if (InstalledAppsLoader.getCachedLaunchableApps(repository.state.value.lockedPackages) == null) {
+                                        lifecycleScope.launch {
+                                            InstalledAppsLoader.warmLaunchableApps(
+                                                this@MainActivity,
+                                                repository.state.value.lockedPackages
+                                            )
+                                        }
                                     }
                                 },
                                 onUnlocked = {

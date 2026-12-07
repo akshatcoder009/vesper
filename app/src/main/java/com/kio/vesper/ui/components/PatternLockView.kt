@@ -108,12 +108,24 @@ fun PatternLockView(
         }
     }
 
-    val activeColor = Color(0xFFE3ECFF)
-    val haloColor = Color(0xFFD0DCFA).copy(alpha = 0.24f)
+    val activeColor = Color(0xFFF5F6FA)
+    val haloColor = Color.White.copy(alpha = 0.24f)
     val idleRingColor = Color.White.copy(alpha = 0.30f)
     val errorColor = MaterialTheme.colorScheme.error
     val errorHaloColor = MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
     val linePath = remember { Path() }
+    val outerLineStroke = remember(density) {
+        with(density) { Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round) }
+    }
+    val innerLineStroke = remember(density) {
+        with(density) { Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round) }
+    }
+    val selectedRingStroke = remember(density) {
+        with(density) { Stroke(width = 1.dp.toPx()) }
+    }
+    val idleRingStroke = remember(density) {
+        with(density) { Stroke(width = 1.2.dp.toPx()) }
+    }
 
     val nodeCenters = remember(canvasSize) {
         if (canvasSize.width == 0 || canvasSize.height == 0) {
@@ -133,9 +145,24 @@ fun PatternLockView(
         }
     }
 
+    val neutralPatternGlass = remember {
+        VitroGlassSpec.Clear.copy(
+            blurRadius = 1.8.dp,
+            refractionHeight = 12.dp,
+            refractionAmount = 22.dp,
+            dispersion = 0f,
+            saturation = 0f,
+            brightness = 0.14f,
+            darkFraction = 0.78f,
+            tint = Color.Unspecified,
+            highlightIntensity = 1.15f,
+        )
+    }
+
     LiquidGlassSurface(
         cornerRadius = 34.dp,
         tone = if (showErrorFlash || isError) GlassTone.DANGER else GlassTone.STANDARD,
+        specOverride = if (showErrorFlash || isError) null else neutralPatternGlass,
         modifier = modifier
             .widthIn(max = 310.dp)
             .aspectRatio(1f)
@@ -173,11 +200,14 @@ fun PatternLockView(
                     .pointerInput(enabled, nodeCenters) {
                         if (!enabled || nodeCenters.isEmpty()) return@pointerInput
                         val hitRadius = size.width * 0.115f
+                        val hitRadiusSq = hitRadius * hitRadius
 
                         fun handlePoint(pos: Offset) {
                             currentTouch = pos
                             val hitIndex = nodeCenters.indexOfFirst { center ->
-                                hypot(pos.x - center.x, pos.y - center.y) <= hitRadius
+                                val dx = pos.x - center.x
+                                val dy = pos.y - center.y
+                                dx * dx + dy * dy <= hitRadiusSq
                             }
                             if (hitIndex != -1 && !selectedNodes.contains(hitIndex)) {
                                 val last = selectedNodes.lastOrNull()
@@ -240,20 +270,12 @@ fun PatternLockView(
                     drawPath(
                         path = linePath,
                         color = strokeColor.copy(alpha = 0.25f),
-                        style = Stroke(
-                            width = 14.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
+                        style = outerLineStroke
                     )
                     drawPath(
                         path = linePath,
                         color = strokeColor.copy(alpha = 0.88f),
-                        style = Stroke(
-                            width = 5.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
+                        style = innerLineStroke
                     )
                 }
 
@@ -277,7 +299,7 @@ fun PatternLockView(
                             color = Color.White.copy(alpha = 0.48f),
                             radius = 22.dp.toPx(),
                             center = center,
-                            style = Stroke(width = 1.dp.toPx())
+                            style = selectedRingStroke
                         )
                         drawCircle(
                             color = strokeColor,
@@ -292,7 +314,7 @@ fun PatternLockView(
                             color = nodeColor,
                             radius = 12.dp.toPx() * nodeScale,
                             center = nodeCenter,
-                            style = Stroke(width = 1.2.dp.toPx())
+                            style = idleRingStroke
                         )
                         drawCircle(
                             color = nodeColor,

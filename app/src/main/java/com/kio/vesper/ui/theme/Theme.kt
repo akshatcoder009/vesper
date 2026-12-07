@@ -10,6 +10,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -41,47 +46,67 @@ import androidx.core.view.WindowCompat
 import kotlin.math.min
 
 private val SmokedLiquidDarkColors = darkColorScheme(
-    primary = Color(0xFFD6E2F0),
-    onPrimary = Color(0xFF0D141C),
-    primaryContainer = Color(0xFF253240),
-    onPrimaryContainer = Color(0xFFEDF4FC),
-    secondary = Color(0xFFB3C0CC),
-    onSecondary = Color(0xFF19222B),
-    secondaryContainer = Color(0xFF232C36),
-    onSecondaryContainer = Color(0xFFE0E8F0),
-    tertiary = Color(0xFFA4D4D8),
-    onTertiary = Color(0xFF102729),
-    tertiaryContainer = Color(0xFF1C3638),
-    onTertiaryContainer = Color(0xFFD6F1F3),
-    error = Color(0xFFFF453A),
-    onError = Color(0xFF4D0D09),
-    errorContainer = Color(0xFF6B1A15),
-    onErrorContainer = Color(0xFFFFDAD6),
-    surface = Color(0xFF040507),
-    onSurface = Color(0xFFF3F6FA),
-    onSurfaceVariant = Color(0xFF9EA7B3),
-    surfaceContainerLowest = Color(0xFF020305),
-    surfaceContainerLow = Color(0xFF090B0F),
-    surfaceContainer = Color(0xFF101319),
-    surfaceContainerHigh = Color(0xFF171C24),
-    surfaceContainerHighest = Color(0xFF202732),
-    outline = Color(0xFF5A636E),
-    outlineVariant = Color(0xFF232A34)
+    primary = Color(0xFFD4B483),
+    onPrimary = Color(0xFF1A150E),
+    primaryContainer = Color(0xFF282219),
+    onPrimaryContainer = Color(0xFFF2ECE1),
+    secondary = Color(0xFF9EA2AB),
+    onSecondary = Color(0xFF16181D),
+    secondaryContainer = Color(0xFF1E2127),
+    onSecondaryContainer = Color(0xFFE7E5E0),
+    tertiary = Color(0xFF6E9B84),
+    onTertiary = Color(0xFF0E1B15),
+    tertiaryContainer = Color(0xFF1A2921),
+    onTertiaryContainer = Color(0xFFD7EAE0),
+    error = Color(0xFFD47A5C),
+    onError = Color(0xFF29120B),
+    errorContainer = Color(0xFF3A1D15),
+    onErrorContainer = Color(0xFFF6DCD4),
+    surface = Color(0xFF0A0B0D),
+    onSurface = Color(0xFFF2F0EC),
+    onSurfaceVariant = Color(0xFF8C8D94),
+    surfaceContainerLowest = Color(0xFF060708),
+    surfaceContainerLow = Color(0xFF101216),
+    surfaceContainer = Color(0xFF15171C),
+    surfaceContainerHigh = Color(0xFF1C1F26),
+    surfaceContainerHighest = Color(0xFF23262E),
+    outline = Color(0xFF565961),
+    outlineVariant = Color(0xFF23262C)
 )
 
 @Immutable
 data class VesperIosPalette(
-    val iosGreen: Color = Color(0xFF30D158),
-    val iosRed: Color = Color(0xFFFF453A),
-    val iosAmber: Color = Color(0xFFFF9F0A),
-    val iosBlue: Color = Color(0xFF0A84FF),
-    val iosTeal: Color = Color(0xFF64D2FF),
-    val iosSilver: Color = Color(0xFFD6E2F0),
-    val groupedSurface: Color = Color(0xFF11141B).copy(alpha = 0.72f),
-    val groupedSurfaceBorder: Color = Color.White.copy(alpha = 0.14f),
-    val separator: Color = Color.White.copy(alpha = 0.085f),
-    val secondaryLabel: Color = Color(0xB2EBEBF5),
-    val tertiaryLabel: Color = Color(0x52EBEBF5),
+    val iosGreen: Color = Color(0xFF6E9B84),
+    val iosRed: Color = Color(0xFFD47A5C),
+    val iosAmber: Color = Color(0xFFD4B483),
+    val iosBlue: Color = Color(0xFF7B93A8),
+    val iosTeal: Color = Color(0xFF6E9B84),
+    val iosSilver: Color = Color(0xFFD8D5CE),
+    val groupedSurface: Color = Color(0xFF15171C).copy(alpha = 0.82f),
+    val groupedSurfaceBorder: Color = Color(0xFFF2F0EC).copy(alpha = 0.09f),
+    val separator: Color = Color.White.copy(alpha = 0.07f),
+    val secondaryLabel: Color = Color(0xFF8C8D94),
+    val tertiaryLabel: Color = Color(0xFF5E6068),
+    // Obsidian Titanium & Warm Champagne vault tokens
+    val vaultCanvas: Color = Color(0xFF0A0B0D),
+    val vaultCardSurface: Color = Color(0xFF15171C),
+    val vaultCardBorder: Color = Color(0xFFF2F0EC).copy(alpha = 0.08f),
+    val vaultPrimaryText: Color = Color(0xFFF2F0EC),
+    val vaultSecondaryText: Color = Color(0xFF8C8D94),
+    val vaultMutedIcon: Color = Color(0xFF6B6D74),
+    val vaultLockAccent: Color = Color(0xFFD4B483),
+    val vaultLockGlowFill: Color = Color(0xFF211D16),
+    val vaultLockGlowBorder: Color = Color(0xFFD4B483).copy(alpha = 0.28f),
+    val vaultStatusArmedBg: Color = Color(0xFF171512),
+    val vaultStatusArmedBorder: Color = Color(0xFFD4B483).copy(alpha = 0.28f),
+    val vaultSlideTrack: Color = Color(0xFF060708),
+    val vaultCapsuleUnlockedBg: Color = Color(0xFF17191E),
+    val vaultCapsuleUnlockedBorder: Color = Color(0xFFF2F0EC).copy(alpha = 0.09f),
+    val vaultCapsuleLockedBg: Color = Color(0xFF211D16),
+    val vaultCapsuleLockedBorder: Color = Color(0xFFD4B483).copy(alpha = 0.55f),
+    val vaultDockTint: Color = Color(0xFF15171C).copy(alpha = 0.72f),
+    val vaultDockFallbackScrim: Color = Color(0xEB15171C),
+    val vaultDockActiveTab: Color = Color(0xFFF2F0EC).copy(alpha = 0.12f),
 )
 
 val LocalVesperIosPalette = staticCompositionLocalOf { VesperIosPalette() }
@@ -196,6 +221,7 @@ private val AppLockTypography = Typography(
 )
 
 val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalPowerSaveMode = staticCompositionLocalOf { false }
 
 @Composable
 fun PixelAppLockTheme(
@@ -235,8 +261,26 @@ fun PixelAppLockTheme(
         }
     }
 
+    var powerSaveMode by remember(context) {
+        mutableStateOf(readPowerSaveMode(context))
+    }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                powerSaveMode = readPowerSaveMode(context)
+            }
+        }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        runCatching {
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
     CompositionLocalProvider(
         LocalReducedMotion provides reducedMotion,
+        LocalPowerSaveMode provides powerSaveMode,
         LocalVesperIosPalette provides VesperIosPalette()
     ) {
         MaterialTheme(
@@ -257,6 +301,12 @@ private fun readReducedMotion(context: Context): Boolean {
         )
     }.getOrDefault(1f)
     return scale == 0f
+}
+
+private fun readPowerSaveMode(context: Context): Boolean {
+    return runCatching {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }.getOrDefault(false)
 }
 
 @Composable
