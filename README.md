@@ -3,9 +3,9 @@
 A minimal, security-hardened Android App Lock crafted by **kio** with **Kotlin**, **Jetpack Compose**, and a custom native **Liquid Glass** UI engine (AGSL shader backdrop + frosted glass surfaces + Apple-inspired fluid animations).
 
 - **Package ID:** `com.kio.vesper`
-- **Version:** `1.0.0` (`versionCode = 1`)
+- **Version:** `1.1.0` (`versionCode = 2`)
 - **Min / Compile / Target SDK:** `26` / `34` / `34`
-- **Prebuilt APK:** [`release/Vesper.apk`](release/Vesper.apk) (`1.28 MB`, R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
+- **Prebuilt APK:** [`release/Vesper.apk`](release/Vesper.apk) (R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
 
 ---
 
@@ -24,7 +24,8 @@ A minimal, security-hardened Android App Lock crafted by **kio** with **Kotlin**
   - `Immediately` (re-locks the instant you leave the app or open another app/Home/Vesper)
   - `When screen turns off`
   - `1 minute`, `5 minutes`, `15 minutes`, `30 minutes`, `1 hour`
-- **Per-App Lock Selector:** Searchable list of launchable apps (`All apps`, `Locked`, `System` filter pills) with smooth `AnimatedContent` / `animateItem()` transitions and instant toggle switches (`LiquidGlassSwitch`).
+- **Per-App Lock Selector:** Searchable glass capsule bar (`All apps`, `Locked`, `System` classic iOS sliding-lens segmented pill control) with smooth `AnimatedContent` / `animateItem()` transitions and iOS 27 spring toggle switches (`LiquidGlassSwitch`).
+- **Real Optical Liquid Glass (`VitroGlass.kt`, `LiquidGlass.kt`):** Vitro-calibrated AGSL `RuntimeShader` on Android 13+ (API 33+) sampling the live scrolling `GraphicsLayer` backdrop for rim refraction, chromatic dispersion, specular highlights, and progressive scroll-edge softening under floating top glass pills, paired with iOS grouped inset cards (`ContinuousRoundedShape`) and colored iOS Settings icon badges.
 - **Self-Protection:** Optional lock on Vesper itself (`Lock Vesper itself`, enabled by default) + `FLAG_SECURE` on both `MainActivity` and `LockActivity` to prevent Recents thumbnails and screenshots.
 - **Lock Screen Customization:** Maximum brightness boost, toggleable app name & icon visibility on the lock screen, and toggleable haptic feedback.
 - **AMOLED Vector Icon:** Pure `#000000` AMOLED black adaptive background with crisp `#FFFFFF` vector V-aperture symbol (`ic_launcher_foreground.xml`).
@@ -110,7 +111,8 @@ vesper-app/
             │   │   ├── LiquidGlass.kt
             │   │   ├── PatternLockView.kt
             │   │   ├── PinLockPad.kt
-            │   │   └── VesperIntro.kt
+            │   │   ├── VesperIntro.kt
+            │   │   └── VitroGlass.kt
             │   ├── lock/
             │   │   ├── LockActivity.kt
             │   │   └── LockGateContent.kt

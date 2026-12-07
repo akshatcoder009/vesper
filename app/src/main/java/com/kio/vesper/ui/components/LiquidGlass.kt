@@ -5,32 +5,44 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -46,18 +58,26 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kio.vesper.ui.theme.ContinuousRoundedShape
 import com.kio.vesper.ui.theme.LocalReducedMotion
+import com.kio.vesper.ui.theme.LocalVesperIosPalette
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 enum class GlassTone {
@@ -68,6 +88,14 @@ enum class GlassTone {
     SHEET_BACKING
 }
 
+private fun GlassTone.toVitroSpec(errorColor: Color): VitroGlassSpec = when (this) {
+    GlassTone.STANDARD -> VitroGlassSpec.Clear
+    GlassTone.PROMINENT -> VitroGlassSpec.Prominent
+    GlassTone.ACCENT -> VitroGlassSpec.Regular.tint(Color(0xFFD6E2F0).copy(alpha = 0.24f))
+    GlassTone.DANGER -> VitroGlassSpec.Regular.tint(errorColor.copy(alpha = 0.24f))
+    GlassTone.SHEET_BACKING -> VitroGlassSpec.Regular.dimmed(0.55f)
+}
+
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
@@ -75,6 +103,7 @@ fun LiquidGlassSurface(
     tone: GlassTone = GlassTone.STANDARD,
     isPressed: Boolean = false,
     tiltShift: Float = 0f,
+    useLiveBackdrop: Boolean = true,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -93,6 +122,7 @@ fun LiquidGlassSurface(
         tone = tone,
         glowAlphaState = glowAlphaState,
         tiltShift = tiltShift,
+        useLiveBackdrop = useLiveBackdrop,
         contentColor = contentColor,
         content = content
     )
@@ -105,39 +135,57 @@ private fun LiquidGlassSurfaceInternal(
     tone: GlassTone,
     glowAlphaState: State<Float>?,
     tiltShift: Float,
+    useLiveBackdrop: Boolean,
     contentColor: Color,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-
+    val hasBackdrop = useLiveBackdrop && LocalVitroBackdrop.current != null && tone != GlassTone.SHEET_BACKING
     val errorColor = MaterialTheme.colorScheme.error
+
+    if (hasBackdrop) {
+        VitroRealGlassBox(
+            modifier = modifier,
+            cornerRadius = cornerRadius,
+            spec = tone.toVitroSpec(errorColor),
+            pressProgressProvider = { glowAlphaState?.value ?: 0f },
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides contentColor) {
+                content()
+            }
+        }
+        return
+    }
+
+    val shape = remember(cornerRadius) { ContinuousRoundedShape(cornerRadius) }
+
     val bodyTintTop = remember(tone, errorColor) {
         when (tone) {
             GlassTone.STANDARD -> Color.White.copy(alpha = 0.095f)
             GlassTone.PROMINENT -> Color.White.copy(alpha = 0.145f)
-            GlassTone.ACCENT -> Color(0xFFD0DCEB).copy(alpha = 0.21f)
-            GlassTone.DANGER -> errorColor.copy(alpha = 0.22f)
-            GlassTone.SHEET_BACKING -> Color(0xFF141820).copy(alpha = 0.94f)
+            GlassTone.ACCENT -> Color(0xFFD0DCEB).copy(alpha = 0.22f)
+            GlassTone.DANGER -> errorColor.copy(alpha = 0.24f)
+            GlassTone.SHEET_BACKING -> Color(0xFF13171F).copy(alpha = 0.94f)
         }
     }
 
     val bodyTintMid = remember(tone, errorColor) {
         when (tone) {
-            GlassTone.STANDARD -> Color.White.copy(alpha = 0.078f)
-            GlassTone.PROMINENT -> Color.White.copy(alpha = 0.128f)
+            GlassTone.STANDARD -> Color.White.copy(alpha = 0.072f)
+            GlassTone.PROMINENT -> Color.White.copy(alpha = 0.118f)
             GlassTone.ACCENT -> Color(0xFFB5C3D4).copy(alpha = 0.175f)
-            GlassTone.DANGER -> errorColor.copy(alpha = 0.165f)
-            GlassTone.SHEET_BACKING -> Color(0xFF11151C).copy(alpha = 0.95f)
+            GlassTone.DANGER -> errorColor.copy(alpha = 0.175f)
+            GlassTone.SHEET_BACKING -> Color(0xFF0F131A).copy(alpha = 0.95f)
         }
     }
 
     val bodyTintBottom = remember(tone, errorColor) {
         when (tone) {
-            GlassTone.STANDARD -> Color.White.copy(alpha = 0.050f)
-            GlassTone.PROMINENT -> Color.White.copy(alpha = 0.085f)
+            GlassTone.STANDARD -> Color.White.copy(alpha = 0.048f)
+            GlassTone.PROMINENT -> Color.White.copy(alpha = 0.082f)
             GlassTone.ACCENT -> Color(0xFF94A5BA).copy(alpha = 0.13f)
-            GlassTone.DANGER -> errorColor.copy(alpha = 0.11f)
-            GlassTone.SHEET_BACKING -> Color(0xFF0C0F15).copy(alpha = 0.96f)
+            GlassTone.DANGER -> errorColor.copy(alpha = 0.12f)
+            GlassTone.SHEET_BACKING -> Color(0xFF0A0D12).copy(alpha = 0.96f)
         }
     }
 
@@ -151,16 +199,16 @@ private fun LiquidGlassSurfaceInternal(
 
                 val bodyBrush = Brush.verticalGradient(
                     0f to bodyTintTop,
-                    0.42f to bodyTintMid,
+                    0.45f to bodyTintMid,
                     1f to bodyTintBottom
                 )
 
                 val rimBrush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFFE0E9F5).copy(alpha = 0.12f),
-                        Color.White.copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.06f),
-                        Color(0xFFB5C0CD).copy(alpha = 0.11f)
+                        Color.White.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.09f),
+                        Color.White.copy(alpha = 0.04f),
+                        Color(0xFFD6E2F0).copy(alpha = 0.18f)
                     ),
                     start = Offset(tiltShift, 0f),
                     end = Offset(size.width + tiltShift, size.height)
@@ -169,7 +217,7 @@ private fun LiquidGlassSurfaceInternal(
                 val tapGlowBrush = if (glowAlphaState != null) {
                     Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFFEAF1FA).copy(alpha = 0.20f),
+                            Color.White.copy(alpha = 0.22f),
                             Color(0xFFD4E0EE).copy(alpha = 0.08f),
                             Color.Transparent
                         ),
@@ -223,6 +271,7 @@ fun LiquidGlassPillButton(
     enabled: Boolean = true,
     elasticity: Float = 0.10f,
     triggerOnTouchDown: Boolean = false,
+    useLiveBackdrop: Boolean = true,
     accessibilityLabel: String? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable BoxScope.() -> Unit
@@ -241,9 +290,9 @@ fun LiquidGlassPillButton(
         animationSpec = if (reducedMotion) {
             tween(durationMillis = 60)
         } else if (isPressed) {
-            tween(durationMillis = 85)
+            spring(dampingRatio = 0.72f, stiffness = 820f)
         } else {
-            spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.64f)
+            spring(dampingRatio = 0.56f, stiffness = 360f)
         },
         label = "liquidPillPress"
     )
@@ -278,7 +327,7 @@ fun LiquidGlassPillButton(
             }
     } else {
         Modifier
-            .clip(RoundedCornerShape(cornerRadius))
+            .clip(ContinuousRoundedShape(cornerRadius))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -298,14 +347,17 @@ fun LiquidGlassPillButton(
         tone = tone,
         glowAlphaState = pressAnimState,
         tiltShift = 0f,
+        useLiveBackdrop = useLiveBackdrop,
         contentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
             .graphicsLayer {
                 if (!reducedMotion) {
                     val p = pressAnimState.value
-                    scaleX = 1f - elasticity * 0.42f * p
-                    scaleY = 1f - elasticity * 0.56f * p
+                    // Vitro-style gentle swell on interactive glass pills (subtle negative scale on touchDown pads)
+                    val delta = if (triggerOnTouchDown) -elasticity * 0.45f * p else elasticity * 0.36f * p
+                    scaleX = 1f + delta
+                    scaleY = 1f + delta
                 }
             }
             .then(interactionModifier),
@@ -313,6 +365,147 @@ fun LiquidGlassPillButton(
     )
 }
 
+/**
+ * Classic iOS / Glasmio-style Liquid Glass segmented pill control with a spring-animated
+ * sliding glass lens across a single unified glass capsule.
+ */
+@Composable
+fun <T> IosSegmentedGlassPill(
+    items: List<Pair<T, String>>,
+    selected: T,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 42.dp,
+) {
+    if (items.isEmpty()) return
+    val reducedMotion = LocalReducedMotion.current
+    val haptics = LocalHapticFeedback.current
+    val selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+
+    val animatedIndexState = animateFloatAsState(
+        targetValue = if (isDragging) dragFraction else selectedIndex.toFloat(),
+        animationSpec = if (reducedMotion || isDragging) {
+            tween(durationMillis = 40)
+        } else {
+            spring(dampingRatio = 0.78f, stiffness = 440f)
+        },
+        label = "iosSegmentedPillSlide"
+    )
+    val pressScaleState = animateFloatAsState(
+        targetValue = if (isDragging) 1.045f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        label = "iosSegmentedPillLift"
+    )
+
+    LiquidGlassSurface(
+        cornerRadius = height / 2f,
+        tone = GlassTone.STANDARD,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(3.dp)
+                .pointerInput(items.size) {
+                    val count = items.size.coerceAtLeast(1)
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            val slotW = size.width.toFloat() / count
+                            dragFraction = ((offset.x / slotW) - 0.5f).coerceIn(0f, (count - 1).toFloat())
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            val targetIdx = dragFraction.roundToInt().coerceIn(0, count - 1)
+                            if (targetIdx != selectedIndex) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelected(items[targetIdx].first)
+                            }
+                        },
+                        onDragCancel = { isDragging = false },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val slotW = size.width.toFloat() / count
+                            dragFraction = ((change.position.x / slotW) - 0.5f).coerceIn(0f, (count - 1).toFloat())
+                        }
+                    )
+                }
+        ) {
+            val count = items.size
+            val slotWidth = maxWidth / count
+            val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
+            val pillHeight = (height - 6.dp).coerceAtLeast(24.dp)
+
+            // Sliding Liquid Glass lens pill
+            VitroRealGlassBox(
+                cornerRadius = pillHeight / 2f,
+                spec = VitroGlassSpec.Prominent.copy(
+                    blurRadius = 2.dp,
+                    refractionHeight = 8.dp,
+                    refractionAmount = 16.dp,
+                    tint = Color.White.copy(alpha = 0.16f),
+                    highlightIntensity = 1.25f,
+                    shadowOpacity = 0.22f,
+                    shadowOffset = 3.dp,
+                ),
+                pressProgressProvider = { if (isDragging) 0.85f else 0f },
+                modifier = Modifier
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        translationX = animatedIndexState.value * slotWidthPx
+                        val s = pressScaleState.value
+                        scaleX = s
+                        scaleY = s
+                    }
+            ) {}
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                items.forEachIndexed { index, (itemKey, label) ->
+                    val isItemSelected = index == selectedIndex
+                    val textAlpha = if (isItemSelected) 1f else 0.72f
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .selectable(
+                                selected = isItemSelected,
+                                role = Role.Tab,
+                                onClick = {
+                                    if (!isItemSelected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelected(itemKey)
+                                    }
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
+                            fontWeight = if (isItemSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = textAlpha),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Glasmio / iOS 27-proportioned Liquid Glass switch (`56dp × 31dp`) with iOS green active
+ * tint, glossy capsule thumb, and spring motion.
+ */
 @Composable
 fun LiquidGlassSwitch(
     checked: Boolean,
@@ -321,28 +514,34 @@ fun LiquidGlassSwitch(
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = LocalReducedMotion.current
+    val iosPalette = LocalVesperIosPalette.current
 
     val thumbProgress by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
         animationSpec = if (reducedMotion) {
             tween(durationMillis = 80)
         } else {
-            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+            spring(dampingRatio = 0.68f, stiffness = 420f)
         },
         label = "liquidSwitchThumb"
     )
 
     val trackTint by animateColorAsState(
         targetValue = if (checked) {
-            Color(0xFF9EB5E5).copy(alpha = 0.44f)
+            iosPalette.iosGreen.copy(alpha = 0.92f)
         } else {
-            Color.White.copy(alpha = 0.10f)
+            Color.White.copy(alpha = 0.14f)
         },
-        animationSpec = tween(160),
+        animationSpec = tween(170),
         label = "liquidSwitchTrack"
     )
 
-    val rimColor = Color.White.copy(alpha = if (checked) 0.36f else 0.20f)
+    val rimColor = if (checked) {
+        Color.White.copy(alpha = 0.30f)
+    } else {
+        Color.White.copy(alpha = 0.20f)
+    }
+
     val toggleModifier = if (onCheckedChange != null) {
         Modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -356,18 +555,17 @@ fun LiquidGlassSwitch(
     }
 
     Box(
-        modifier = modifier
-            .then(toggleModifier),
+        modifier = modifier.then(toggleModifier),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .width(54.dp)
-                .height(32.dp)
+                .width(56.dp)
+                .height(31.dp)
                 .clip(CircleShape)
                 .drawWithCache {
                     val cr = CornerRadius(size.height / 2f, size.height / 2f)
-                    val strokePx = 1.dp.toPx()
+                    val strokePx = 0.9.dp.toPx()
                     onDrawBehind {
                         drawRoundRect(color = trackTint, cornerRadius = cr)
                         drawRoundRect(
@@ -379,21 +577,33 @@ fun LiquidGlassSwitch(
                         )
                     }
                 }
-                .padding(3.dp),
+                .padding(horizontal = 2.5.dp, vertical = 2.5.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            val travelPx = with(LocalDensity.current) { 22.dp.toPx() }
+            val travelPx = with(LocalDensity.current) { 21.dp.toPx() }
             Box(
                 modifier = Modifier
                     .offset { IntOffset((thumbProgress * travelPx).roundToInt(), 0) }
-                    .size(26.dp)
+                    .width(30.dp)
+                    .height(26.dp)
+                    .graphicsLayer {
+                        if (!reducedMotion) {
+                            // Subtle iOS 27 spring stretch mid-flight
+                            val mid = (1f - abs(thumbProgress * 2f - 1f)).coerceIn(0f, 1f)
+                            scaleX = 1f + 0.08f * mid
+                            scaleY = 1f + 0.04f * mid
+                        }
+                    }
                     .clip(CircleShape)
                     .drawWithCache {
                         val gloss = Brush.verticalGradient(
-                            colors = listOf(Color.White, Color(0xFFE3E9F5))
+                            colors = listOf(Color.White, Color(0xFFEAEFF7))
                         )
                         onDrawBehind {
-                            drawCircle(brush = gloss)
+                            drawRoundRect(
+                                brush = gloss,
+                                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
+                            )
                         }
                     },
                 contentAlignment = Alignment.Center
@@ -402,11 +612,65 @@ fun LiquidGlassSwitch(
                     Icon(
                         imageVector = Icons.Rounded.Lock,
                         contentDescription = null,
-                        tint = Color(0xFF101726),
-                        modifier = Modifier.size(14.dp)
+                        tint = Color(0xFF0E1D13),
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
         }
     }
+}
+
+/**
+ * Glasmio-style iOS grouped inset card with continuous squircle corners and hairline rim.
+ */
+@Composable
+fun IosGroupedGlassCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 26.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val palette = LocalVesperIosPalette.current
+    val shape = remember(cornerRadius) { ContinuousRoundedShape(cornerRadius) }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(palette.groupedSurface)
+            .drawWithCache {
+                val stroke = 0.85.dp.toPx()
+                val r = cornerRadius.toPx()
+                val cr = CornerRadius(r, r)
+                val rim = Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        Color.White.copy(alpha = 0.06f),
+                        Color.White.copy(alpha = 0.14f)
+                    )
+                )
+                onDrawBehind {
+                    drawRoundRect(
+                        brush = rim,
+                        topLeft = Offset(stroke * 0.5f, stroke * 0.5f),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        cornerRadius = cr,
+                        style = Stroke(width = stroke)
+                    )
+                }
+            },
+        content = content
+    )
+}
+
+@Composable
+fun IosGroupedDivider(
+    startIndent: Dp = 56.dp,
+    endIndent: Dp = 16.dp,
+) {
+    val palette = LocalVesperIosPalette.current
+    HorizontalDivider(
+        color = palette.separator,
+        thickness = 0.75.dp,
+        modifier = Modifier.padding(start = startIndent, end = endIndent)
+    )
 }

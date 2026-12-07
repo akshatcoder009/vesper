@@ -9,9 +9,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,38 +20,29 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.QueryStats
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -72,14 +60,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -90,6 +76,9 @@ import com.kio.vesper.security.AppLockSessionManager
 import com.kio.vesper.security.LockRepository
 import com.kio.vesper.ui.components.ErrorBannerPill
 import com.kio.vesper.ui.components.GlassTone
+import com.kio.vesper.ui.components.IosGroupedDivider
+import com.kio.vesper.ui.components.IosGroupedGlassCard
+import com.kio.vesper.ui.components.IosSegmentedGlassPill
 import com.kio.vesper.ui.components.LiquidGlassBackdrop
 import com.kio.vesper.ui.components.LiquidGlassPillButton
 import com.kio.vesper.ui.components.LiquidGlassSurface
@@ -97,7 +86,9 @@ import com.kio.vesper.ui.components.PatternLockView
 import com.kio.vesper.ui.components.PinLockPad
 import com.kio.vesper.ui.components.VesperIntroHero
 import com.kio.vesper.ui.components.VesperSetupWelcome
+import com.kio.vesper.ui.theme.ContinuousRoundedShape
 import com.kio.vesper.ui.theme.LocalReducedMotion
+import com.kio.vesper.ui.theme.LocalVesperIosPalette
 import com.kio.vesper.util.InstalledAppsLoader
 import com.kio.vesper.util.PermissionHelper
 import kotlinx.coroutines.launch
@@ -487,68 +478,52 @@ fun OnboardingScreen(
 
                             Spacer(modifier = Modifier.height(20.dp))
 
-                            LiquidGlassSurface(
-                                cornerRadius = 26.dp,
-                                tone = GlassTone.STANDARD,
+                            IosGroupedGlassCard(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column {
+                                PermissionChecklistRow(
+                                    icon = Icons.Rounded.QueryStats,
+                                    title = "Usage access",
+                                    subtitle = "Required · Detects when a locked app opens",
+                                    granted = permissionsState.hasUsageAccess,
+                                    onClick = { launchPermission(PermissionHelper.usageAccessIntent(context)) }
+                                )
+                                IosGroupedDivider(startIndent = 60.dp)
+                                PermissionChecklistRow(
+                                    icon = Icons.Rounded.Layers,
+                                    title = "Display over other apps",
+                                    subtitle = "Required · Shows the lock screen immediately",
+                                    granted = permissionsState.hasOverlayPermission,
+                                    onClick = { launchPermission(PermissionHelper.overlayPermissionIntent(context)) }
+                                )
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    IosGroupedDivider(startIndent = 60.dp)
                                     PermissionChecklistRow(
-                                        icon = Icons.Rounded.QueryStats,
-                                        title = "Usage access",
-                                        subtitle = "Required · Detects when a locked app opens",
-                                        granted = permissionsState.hasUsageAccess,
-                                        onClick = { launchPermission(PermissionHelper.usageAccessIntent(context)) }
-                                    )
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                                        modifier = Modifier.padding(horizontal = 16.dp)
-                                    )
-                                    PermissionChecklistRow(
-                                        icon = Icons.Rounded.Layers,
-                                        title = "Display over other apps",
-                                        subtitle = "Required · Shows the lock screen immediately",
-                                        granted = permissionsState.hasOverlayPermission,
-                                        onClick = { launchPermission(PermissionHelper.overlayPermissionIntent(context)) }
-                                    )
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                                            modifier = Modifier.padding(horizontal = 16.dp)
-                                        )
-                                        PermissionChecklistRow(
-                                            icon = Icons.Rounded.Notifications,
-                                            title = "Notifications",
-                                            subtitle = "Recommended · Keeps background guard active",
-                                            granted = permissionsState.hasNotificationPermission,
-                                            onClick = {
-                                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                            }
-                                        )
-                                    }
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                                        modifier = Modifier.padding(horizontal = 16.dp)
-                                    )
-                                    PermissionChecklistRow(
-                                        icon = Icons.Rounded.AccessibilityNew,
-                                        title = "Instant Accessibility guard",
-                                        subtitle = "Optional · Faster 0ms app launch detection",
-                                        granted = permissionsState.hasAccessibilityEnabled,
-                                        onClick = { launchPermission(PermissionHelper.accessibilitySettingsIntent()) }
-                                    )
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                                        modifier = Modifier.padding(horizontal = 16.dp)
-                                    )
-                                    PermissionChecklistRow(
-                                        icon = Icons.Rounded.BatteryChargingFull,
-                                        title = "Unrestricted battery",
-                                        subtitle = "Optional · Prevents OS from stopping guard",
-                                        granted = permissionsState.isBatteryOptimizationIgnored,
-                                        onClick = { launchPermission(PermissionHelper.batteryOptimizationIntent(context)) }
+                                        icon = Icons.Rounded.Notifications,
+                                        title = "Notifications",
+                                        subtitle = "Recommended · Keeps background guard active",
+                                        granted = permissionsState.hasNotificationPermission,
+                                        onClick = {
+                                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
                                     )
                                 }
+                                IosGroupedDivider(startIndent = 60.dp)
+                                PermissionChecklistRow(
+                                    icon = Icons.Rounded.AccessibilityNew,
+                                    title = "Instant Accessibility guard",
+                                    subtitle = "Optional · Faster 0ms app launch detection",
+                                    granted = permissionsState.hasAccessibilityEnabled,
+                                    onClick = { launchPermission(PermissionHelper.accessibilitySettingsIntent()) }
+                                )
+                                IosGroupedDivider(startIndent = 60.dp)
+                                PermissionChecklistRow(
+                                    icon = Icons.Rounded.BatteryChargingFull,
+                                    title = "Unrestricted battery",
+                                    subtitle = "Optional · Prevents OS from stopping guard",
+                                    granted = permissionsState.isBatteryOptimizationIgnored,
+                                    onClick = { launchPermission(PermissionHelper.batteryOptimizationIntent(context)) }
+                                )
                             }
                         }
 
@@ -596,82 +571,16 @@ fun LiquidMethodSwitcher(
     onSelect: (LockMethod) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val reducedMotion = LocalReducedMotion.current
-    val selectedIndex = LockMethod.entries.indexOf(selectedMethod).coerceAtLeast(0)
-
-    LiquidGlassSurface(
-        cornerRadius = 26.dp,
-        tone = GlassTone.STANDARD,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(5.dp)
-                .height(44.dp)
-        ) {
-            val itemWidth = maxWidth / LockMethod.entries.size
-            val indicatorOffset by animateDpAsState(
-                targetValue = itemWidth * selectedIndex,
-                animationSpec = if (reducedMotion) {
-                    tween(80)
-                } else {
-                    spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
-                },
-                label = "methodSlider"
-            )
-
-            LiquidGlassSurface(
-                cornerRadius = 22.dp,
-                tone = GlassTone.ACCENT,
-                modifier = Modifier
-                    .offset(x = indicatorOffset)
-                    .width(itemWidth)
-                    .fillMaxHeight()
-            ) {}
-
-            Row(modifier = Modifier.fillMaxSize()) {
-                LockMethod.entries.forEach { method ->
-                    val isSelected = selectedMethod == method
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(22.dp))
-                            .selectable(
-                                selected = isSelected,
-                                role = Role.Tab,
-                                onClick = { onSelect(method) }
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (method == LockMethod.PIN) Icons.Rounded.Pin else Icons.Rounded.GridOn,
-                            contentDescription = null,
-                            tint = if (isSelected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = method.title,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                        )
-                    }
-                }
-            }
-        }
+    val methodItems = remember {
+        LockMethod.entries.map { it to it.title }
     }
+    IosSegmentedGlassPill(
+        items = methodItems,
+        selected = selectedMethod,
+        onSelected = onSelect,
+        height = 44.dp,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -682,37 +591,34 @@ private fun PermissionChecklistRow(
     granted: Boolean,
     onClick: () -> Unit
 ) {
+    val iosPalette = LocalVesperIosPalette.current
+    val badgeShape = remember { ContinuousRoundedShape(8.dp) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 64.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .defaultMinSize(minHeight = 62.dp)
             .clickable(enabled = !granted, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = if (granted) "$title, granted" else "$title, $subtitle, tap to grant"
             }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            modifier = Modifier.size(40.dp),
-            shape = CircleShape,
+            modifier = Modifier.size(32.dp),
+            shape = badgeShape,
             color = if (granted) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                iosPalette.iosGreen
             } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                androidx.compose.ui.graphics.Color(0xFF48484A)
             }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (granted) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(20.dp)
+                    tint = androidx.compose.ui.graphics.Color.White,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -734,8 +640,8 @@ private fun PermissionChecklistRow(
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
+                tint = iosPalette.iosGreen,
+                modifier = Modifier.size(22.dp)
             )
         } else {
             LiquidGlassSurface(
@@ -743,7 +649,7 @@ private fun PermissionChecklistRow(
                 tone = GlassTone.PROMINENT
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Grant", style = MaterialTheme.typography.labelLarge)
@@ -751,7 +657,7 @@ private fun PermissionChecklistRow(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }

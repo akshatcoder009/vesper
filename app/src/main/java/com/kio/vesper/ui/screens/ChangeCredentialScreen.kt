@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -199,15 +199,17 @@ fun ChangeCredentialScreen(
             ) {
                 LiquidGlassPillButton(
                     onClick = onBack,
-                    modifier = Modifier.size(48.dp),
-                    cornerRadius = 24.dp,
-                    tone = GlassTone.PROMINENT,
+                    modifier = Modifier.size(44.dp),
+                    cornerRadius = 22.dp,
+                    tone = GlassTone.STANDARD,
                     accessibilityLabel = "Back"
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBackIos,
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier
+                            .size(18.dp)
+                            .padding(start = 3.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(14.dp))

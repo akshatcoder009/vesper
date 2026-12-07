@@ -21,23 +21,30 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Layers
@@ -50,11 +57,9 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -70,6 +75,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -78,6 +84,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,11 +97,19 @@ import com.kio.vesper.data.RelockTimeout
 import com.kio.vesper.security.AppLockSessionManager
 import com.kio.vesper.security.LockRepository
 import com.kio.vesper.ui.components.GlassTone
+import com.kio.vesper.ui.components.IosGroupedDivider
+import com.kio.vesper.ui.components.IosGroupedGlassCard
 import com.kio.vesper.ui.components.LiquidGlassBackdrop
 import com.kio.vesper.ui.components.LiquidGlassPillButton
 import com.kio.vesper.ui.components.LiquidGlassSurface
 import com.kio.vesper.ui.components.LiquidGlassSwitch
+import com.kio.vesper.ui.components.ProvideVitroBackdrop
+import com.kio.vesper.ui.components.rememberVitroBackdrop
+import com.kio.vesper.ui.components.vitroBackdropSource
+import com.kio.vesper.ui.components.vitroScrollEdgeFade
+import com.kio.vesper.ui.theme.ContinuousRoundedShape
 import com.kio.vesper.ui.theme.LocalReducedMotion
+import com.kio.vesper.ui.theme.LocalVesperIosPalette
 import com.kio.vesper.util.PermissionHelper
 import kotlinx.coroutines.launch
 
@@ -138,6 +154,7 @@ fun SettingsScreen(
     val sessionManager = remember { AppLockSessionManager.getInstance(context) }
     val state by repository.state.collectAsState()
     val reducedMotion = LocalReducedMotion.current
+    val iosPalette = LocalVesperIosPalette.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
@@ -211,238 +228,270 @@ fun SettingsScreen(
         }
     }
 
-    LiquidGlassBackdrop(animated = false) {
-        Column(
+    val vitroBackdrop = rememberVitroBackdrop()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topBarHeight = statusBarTop + 62.dp
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Layer 1: Recorded Vitro backdrop + scrolling iOS grouped inset settings
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 16.dp)
+                .vitroBackdropSource(vitroBackdrop)
+                .vitroScrollEdgeFade(
+                    topHeight = topBarHeight + 16.dp,
+                    bottomHeight = navBarBottom + 24.dp,
+                    edgeColor = Color(0xFF06080B)
+                )
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
+            LiquidGlassBackdrop(animated = false) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = topBarHeight + 8.dp,
+                            bottom = navBarBottom + 28.dp
+                        )
+                ) {
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .padding(start = 6.dp, bottom = 14.dp)
+                            .settingsCascade({ entranceClock.value }, 0f, 420f, risePx, isEntranceRunning)
+                    )
 
+                    SettingsSectionHeader(
+                        title = "SECURITY",
+                        modifier = Modifier.settingsCascade({ entranceClock.value }, 60f, 460f, risePx, isEntranceRunning)
+                    )
+                    IosGroupedGlassCard(
+                        modifier = Modifier.settingsCascade({ entranceClock.value }, 100f, 480f, risePx, isEntranceRunning)
+                    ) {
+                        val oppositeMethod = if (state.lockMethod == LockMethod.PIN) {
+                            LockMethod.PATTERN
+                        } else {
+                            LockMethod.PIN
+                        }
+                        SettingsActionRow(
+                            icon = if (state.lockMethod == LockMethod.PIN) Icons.Rounded.Pin else Icons.Rounded.GridOn,
+                            badgeColor = iosPalette.iosBlue,
+                            title = "Lock method",
+                            subtitle = "Switch to ${oppositeMethod.title}",
+                            detail = state.lockMethod.title,
+                            onClick = { onChangeCredential(oppositeMethod) }
+                        )
+                        IosGroupedDivider(startIndent = 60.dp)
+                        SettingsActionRow(
+                            icon = Icons.Rounded.Password,
+                            badgeColor = Color(0xFF32ADE6),
+                            title = if (state.lockMethod == LockMethod.PIN) "Change PIN" else "Change pattern",
+                            subtitle = "Update your ${state.lockMethod.title.lowercase()}",
+                            onClick = { onChangeCredential(state.lockMethod) }
+                        )
+                        IosGroupedDivider(startIndent = 60.dp)
+                        SettingsActionRow(
+                            icon = Icons.Rounded.Timer,
+                            badgeColor = iosPalette.iosAmber,
+                            title = "Re-lock timeout",
+                            subtitle = state.relockTimeout.subtitle,
+                            detail = state.relockTimeout.label,
+                            onClick = { showTimeoutSheet = true }
+                        )
+                        IosGroupedDivider(startIndent = 60.dp)
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Lock,
+                            badgeColor = iosPalette.iosGreen,
+                            title = "Lock Vesper itself",
+                            subtitle = "Require ${state.lockMethod.title.lowercase()} on open",
+                            checked = state.lockSelf,
+                            onCheckedChange = { repository.setLockSelf(it) }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    SettingsSectionHeader(
+                        title = "LOCK SCREEN",
+                        modifier = Modifier.settingsCascade({ entranceClock.value }, 190f, 480f, risePx, isEntranceRunning)
+                    )
+                    IosGroupedGlassCard(
+                        modifier = Modifier.settingsCascade({ entranceClock.value }, 230f, 500f, risePx, isEntranceRunning)
+                    ) {
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.BrightnessHigh,
+                            badgeColor = iosPalette.iosAmber,
+                            title = "Maximum brightness",
+                            subtitle = "Boost display clarity on unlock",
+                            checked = state.maxBrightness,
+                            onCheckedChange = { repository.setMaxBrightness(it) }
+                        )
+                        IosGroupedDivider(startIndent = 60.dp)
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Visibility,
+                            badgeColor = iosPalette.iosTeal,
+                            title = "Show locked app info",
+                            subtitle = "Display app name & icon on lock",
+                            checked = state.showAppInfo,
+                            onCheckedChange = { repository.setShowAppInfo(it) }
+                        )
+                        IosGroupedDivider(startIndent = 60.dp)
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Vibration,
+                            badgeColor = Color(0xFF636366),
+                            title = "Haptic feedback",
+                            subtitle = "Subtle tactile ticks on entry",
+                            checked = state.hapticFeedback,
+                            onCheckedChange = { repository.setHapticFeedback(it) }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    SettingsSectionHeader(
+                        title = "PROTECTION & PERMISSIONS",
+                        modifier = Modifier.settingsCascade({ entranceClock.value }, 320f, 500f, risePx, isEntranceRunning)
+                    )
+                    IosGroupedGlassCard(
+                        modifier = Modifier.settingsCascade({ entranceClock.value }, 360f, 520f, risePx, isEntranceRunning)
+                    ) {
+                        SettingsPermissionRow(
+                            icon = Icons.Rounded.QueryStats,
+                            title = "Usage access",
+                            subtitle = if (permissionsState.hasUsageAccess) "Granted" else "Required · Tap to grant",
+                            granted = permissionsState.hasUsageAccess,
+                            onClick = { launchPermissionScreen(PermissionHelper.usageAccessIntent(context)) }
+                        )
+                        IosGroupedDivider(startIndent = 60.dp)
+                        SettingsPermissionRow(
+                            icon = Icons.Rounded.Layers,
+                            title = "Display over other apps",
+                            subtitle = if (permissionsState.hasOverlayPermission) "Granted" else "Required · Tap to grant",
+                            granted = permissionsState.hasOverlayPermission,
+                            onClick = { launchPermissionScreen(PermissionHelper.overlayPermissionIntent(context)) }
+                        )
+                        IosGroupedDivider(startIndent = 60.dp)
+                        SettingsPermissionRow(
+                            icon = Icons.Rounded.AccessibilityNew,
+                            title = "Instant Accessibility guard",
+                            subtitle = if (permissionsState.hasAccessibilityEnabled) {
+                                "Active · Instant 0ms lock trigger"
+                            } else {
+                                "Optional · Enables instant detection"
+                            },
+                            granted = permissionsState.hasAccessibilityEnabled,
+                            onClick = { launchPermissionScreen(PermissionHelper.accessibilitySettingsIntent()) }
+                        )
+                        IosGroupedDivider(startIndent = 60.dp)
+                        SettingsPermissionRow(
+                            icon = Icons.Rounded.BatteryChargingFull,
+                            title = "Unrestricted battery",
+                            subtitle = if (permissionsState.isBatteryOptimizationIgnored) {
+                                "Allowed · Guard stays active"
+                            } else {
+                                "Recommended · Prevent sleep kill"
+                            },
+                            granted = permissionsState.isBatteryOptimizationIgnored,
+                            onClick = { launchPermissionScreen(PermissionHelper.batteryOptimizationIntent(context)) }
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            IosGroupedDivider(startIndent = 60.dp)
+                            SettingsPermissionRow(
+                                icon = Icons.Rounded.Notifications,
+                                title = "Notifications",
+                                subtitle = if (permissionsState.hasNotificationPermission) {
+                                    "Allowed"
+                                } else {
+                                    "Recommended · Tap to allow"
+                                },
+                                granted = permissionsState.hasNotificationPermission,
+                                onClick = {
+                                    if (permissionsState.hasNotificationPermission) {
+                                        launchPermissionScreen(PermissionHelper.appDetailsIntent(context))
+                                    } else {
+                                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(28.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingsCascade({ entranceClock.value }, 430f, 520f, risePx, isEntranceRunning),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(18.dp)
+                                .height(1.dp)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f))
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
+                                    )
+                                ) {
+                                    append("vesper  ·  by ")
+                                }
+                                withStyle(
+                                    SpanStyle(
+                                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.90f)
+                                    )
+                                ) {
+                                    append("kio")
+                                }
+                            },
+                            fontSize = 12.sp,
+                            letterSpacing = 1.5.sp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(18.dp)
+                                .height(1.dp)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f))
+                        )
+                    }
+                }
+            }
+        }
+
+        // Layer 2: Floating Vitro Glass Top Bar (Back circular pill)
+        ProvideVitroBackdrop(vitroBackdrop) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
                     .settingsCascade({ entranceClock.value }, 0f, 420f, risePx, isEntranceRunning),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LiquidGlassPillButton(
                     onClick = onBack,
-                    modifier = Modifier.size(48.dp),
-                    cornerRadius = 24.dp,
-                    tone = GlassTone.PROMINENT,
+                    modifier = Modifier.size(44.dp),
+                    cornerRadius = 22.dp,
+                    tone = GlassTone.STANDARD,
                     accessibilityLabel = "Back"
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBackIos,
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Text(
-                    text = "Settings",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 24.dp)
-            ) {
-                SettingsSectionHeader(
-                    title = "Security",
-                    modifier = Modifier.settingsCascade({ entranceClock.value }, 60f, 460f, risePx, isEntranceRunning)
-                )
-                SettingsGlassPanel(
-                    modifier = Modifier.settingsCascade({ entranceClock.value }, 100f, 480f, risePx, isEntranceRunning)
-                ) {
-                    val oppositeMethod = if (state.lockMethod == LockMethod.PIN) {
-                        LockMethod.PATTERN
-                    } else {
-                        LockMethod.PIN
-                    }
-                    SettingsActionRow(
-                        icon = if (state.lockMethod == LockMethod.PIN) Icons.Rounded.Pin else Icons.Rounded.GridOn,
-                        title = "Lock method",
-                        subtitle = "${state.lockMethod.title} · Tap to switch to ${oppositeMethod.title}",
-                        onClick = { onChangeCredential(oppositeMethod) }
-                    )
-                    SettingsGlassDivider()
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Password,
-                        title = if (state.lockMethod == LockMethod.PIN) "Change PIN" else "Change pattern",
-                        subtitle = "Update your ${state.lockMethod.title.lowercase()}",
-                        onClick = { onChangeCredential(state.lockMethod) }
-                    )
-                    SettingsGlassDivider()
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Timer,
-                        title = "Re-lock timeout",
-                        subtitle = "${state.relockTimeout.label} · ${state.relockTimeout.subtitle}",
-                        onClick = { showTimeoutSheet = true }
-                    )
-                    SettingsGlassDivider()
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.Lock,
-                        title = "Lock Vesper itself",
-                        subtitle = "Require ${state.lockMethod.title.lowercase()} when opening Vesper",
-                        checked = state.lockSelf,
-                        onCheckedChange = { repository.setLockSelf(it) }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                SettingsSectionHeader(
-                    title = "Lock screen",
-                    modifier = Modifier.settingsCascade({ entranceClock.value }, 190f, 480f, risePx, isEntranceRunning)
-                )
-                SettingsGlassPanel(
-                    modifier = Modifier.settingsCascade({ entranceClock.value }, 230f, 500f, risePx, isEntranceRunning)
-                ) {
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.BrightnessHigh,
-                        title = "Maximum brightness",
-                        subtitle = "Boost brightness on the lock screen for clarity",
-                        checked = state.maxBrightness,
-                        onCheckedChange = { repository.setMaxBrightness(it) }
-                    )
-                    SettingsGlassDivider()
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.Visibility,
-                        title = "Show locked app name & icon",
-                        subtitle = "Display which app is requesting unlock",
-                        checked = state.showAppInfo,
-                        onCheckedChange = { repository.setShowAppInfo(it) }
-                    )
-                    SettingsGlassDivider()
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.Vibration,
-                        title = "Haptic feedback",
-                        subtitle = "Vibrate subtly when entering PIN or pattern",
-                        checked = state.hapticFeedback,
-                        onCheckedChange = { repository.setHapticFeedback(it) }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                SettingsSectionHeader(
-                    title = "Protection & permissions",
-                    modifier = Modifier.settingsCascade({ entranceClock.value }, 320f, 500f, risePx, isEntranceRunning)
-                )
-                SettingsGlassPanel(
-                    modifier = Modifier.settingsCascade({ entranceClock.value }, 360f, 520f, risePx, isEntranceRunning)
-                ) {
-                    SettingsPermissionRow(
-                        icon = Icons.Rounded.QueryStats,
-                        title = "Usage access",
-                        subtitle = if (permissionsState.hasUsageAccess) "Granted" else "Required · Tap to grant",
-                        granted = permissionsState.hasUsageAccess,
-                        onClick = { launchPermissionScreen(PermissionHelper.usageAccessIntent(context)) }
-                    )
-                    SettingsGlassDivider()
-                    SettingsPermissionRow(
-                        icon = Icons.Rounded.Layers,
-                        title = "Display over other apps",
-                        subtitle = if (permissionsState.hasOverlayPermission) "Granted" else "Required · Tap to grant",
-                        granted = permissionsState.hasOverlayPermission,
-                        onClick = { launchPermissionScreen(PermissionHelper.overlayPermissionIntent(context)) }
-                    )
-                    SettingsGlassDivider()
-                    SettingsPermissionRow(
-                        icon = Icons.Rounded.AccessibilityNew,
-                        title = "Instant Accessibility guard",
-                        subtitle = if (permissionsState.hasAccessibilityEnabled) {
-                            "Active · Instant 0ms lock trigger"
-                        } else {
-                            "Optional · Enables instant lock detection"
-                        },
-                        granted = permissionsState.hasAccessibilityEnabled,
-                        onClick = { launchPermissionScreen(PermissionHelper.accessibilitySettingsIntent()) }
-                    )
-                    SettingsGlassDivider()
-                    SettingsPermissionRow(
-                        icon = Icons.Rounded.BatteryChargingFull,
-                        title = "Unrestricted battery",
-                        subtitle = if (permissionsState.isBatteryOptimizationIgnored) {
-                            "Allowed · Guard won't be killed"
-                        } else {
-                            "Recommended · Prevent system sleep interruption"
-                        },
-                        granted = permissionsState.isBatteryOptimizationIgnored,
-                        onClick = { launchPermissionScreen(PermissionHelper.batteryOptimizationIntent(context)) }
-                    )
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        SettingsGlassDivider()
-                        SettingsPermissionRow(
-                            icon = Icons.Rounded.Notifications,
-                            title = "Notifications",
-                            subtitle = if (permissionsState.hasNotificationPermission) {
-                                "Allowed"
-                            } else {
-                                "Recommended · Tap to allow"
-                            },
-                            granted = permissionsState.hasNotificationPermission,
-                            onClick = {
-                                if (permissionsState.hasNotificationPermission) {
-                                    launchPermissionScreen(PermissionHelper.appDetailsIntent(context))
-                                } else {
-                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(28.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .settingsCascade({ entranceClock.value }, 430f, 520f, risePx, isEntranceRunning),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Box(
                         modifier = Modifier
-                            .width(18.dp)
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f))
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
-                                )
-                            ) {
-                                append("vesper  ·  by ")
-                            }
-                            withStyle(
-                                SpanStyle(
-                                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.90f)
-                                )
-                            ) {
-                                append("kio")
-                            }
-                        },
-                        fontSize = 12.sp,
-                        letterSpacing = 1.5.sp
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(18.dp)
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f))
+                            .size(18.dp)
+                            .padding(start = 3.dp)
                     )
                 }
             }
@@ -458,8 +507,9 @@ fun SettingsScreen(
             dragHandle = null
         ) {
             LiquidGlassSurface(
-                cornerRadius = 32.dp,
+                cornerRadius = 34.dp,
                 tone = GlassTone.SHEET_BACKING,
+                useLiveBackdrop = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -469,59 +519,80 @@ fun SettingsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 20.dp)
+                        .padding(top = 10.dp, bottom = 18.dp)
                 ) {
+                    // iOS Sheet grabber pill
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.28f))
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = "Re-lock timeout",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 20.dp)
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Choose how long an app stays unlocked before asking for your ${state.lockMethod.title.lowercase()} again.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 20.dp)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    RelockTimeout.entries.forEach { option ->
-                        val selected = state.relockTimeout == option
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .selectable(
-                                    selected = selected,
-                                    role = Role.RadioButton,
-                                    onClick = {
-                                        repository.setRelockTimeout(option)
-                                        sessionManager.onTimeoutSettingChanged()
-                                        scope.launch {
-                                            sheetState.hide()
-                                        }.invokeOnCompletion {
-                                            showTimeoutSheet = false
+                    IosGroupedGlassCard(
+                        cornerRadius = 22.dp,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        RelockTimeout.entries.forEachIndexed { idx, option ->
+                            if (idx > 0) IosGroupedDivider(startIndent = 16.dp)
+                            val selected = state.relockTimeout == option
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = {
+                                            repository.setRelockTimeout(option)
+                                            sessionManager.onTimeoutSettingChanged()
+                                            scope.launch {
+                                                sheetState.hide()
+                                            }.invokeOnCompletion {
+                                                showTimeoutSheet = false
+                                            }
                                         }
-                                    }
-                                )
-                                .padding(horizontal = 24.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = null
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = option.subtitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = option.subtitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (selected) {
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = iosPalette.iosGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -538,57 +609,54 @@ private fun SettingsSectionHeader(
 ) {
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+        modifier = modifier.padding(horizontal = 14.dp, vertical = 7.dp)
     )
 }
 
 @Composable
-private fun SettingsGlassPanel(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+private fun IosSettingsIconBadge(
+    icon: ImageVector,
+    color: Color,
 ) {
-    LiquidGlassSurface(
-        cornerRadius = 26.dp,
-        tone = GlassTone.STANDARD,
-        modifier = modifier.fillMaxWidth()
+    val shape = remember { ContinuousRoundedShape(8.dp) }
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(shape)
+            .background(color),
+        contentAlignment = Alignment.Center
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            content()
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+        )
     }
-}
-
-@Composable
-private fun SettingsGlassDivider() {
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-        modifier = Modifier.padding(horizontal = 16.dp)
-    )
 }
 
 @Composable
 private fun SettingsActionRow(
     icon: ImageVector,
+    badgeColor: Color,
     title: String,
     subtitle: String,
+    detail: String? = null,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
+        IosSettingsIconBadge(icon = icon, color = badgeColor)
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -598,15 +666,33 @@ private fun SettingsActionRow(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (detail != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
 @Composable
 private fun SettingsSwitchRow(
     icon: ImageVector,
+    badgeColor: Color,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -620,16 +706,11 @@ private fun SettingsSwitchRow(
                 role = Role.Switch,
                 onValueChange = onCheckedChange
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
+        IosSettingsIconBadge(icon = icon, color = badgeColor)
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -658,25 +739,21 @@ private fun SettingsPermissionRow(
     granted: Boolean,
     onClick: () -> Unit
 ) {
-    val iconTint by animateColorAsState(
-        targetValue = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    val iosPalette = LocalVesperIosPalette.current
+    val badgeColor by animateColorAsState(
+        targetValue = if (granted) iosPalette.iosGreen else Color(0xFF48484A),
         animationSpec = tween(220),
-        label = "permIconTint"
+        label = "permBadgeColor"
     )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
+        IosSettingsIconBadge(icon = icon, color = badgeColor)
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -694,15 +771,24 @@ private fun SettingsPermissionRow(
             enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.8f, animationSpec = tween(220)),
             exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.8f, animationSpec = tween(150))
         ) {
-            Row {
-                Spacer(modifier = Modifier.width(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.width(10.dp))
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = "Granted",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
+                    tint = iosPalette.iosGreen,
+                    modifier = Modifier.size(20.dp)
                 )
             }
+        }
+        if (!granted) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

@@ -11,28 +11,30 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -75,13 +77,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,11 +95,18 @@ import com.kio.vesper.security.AppLockSessionManager
 import com.kio.vesper.security.LockRepository
 import com.kio.vesper.ui.components.AppIconImage
 import com.kio.vesper.ui.components.GlassTone
+import com.kio.vesper.ui.components.IosSegmentedGlassPill
 import com.kio.vesper.ui.components.LiquidGlassBackdrop
 import com.kio.vesper.ui.components.LiquidGlassPillButton
 import com.kio.vesper.ui.components.LiquidGlassSurface
 import com.kio.vesper.ui.components.LiquidGlassSwitch
+import com.kio.vesper.ui.components.ProvideVitroBackdrop
+import com.kio.vesper.ui.components.rememberVitroBackdrop
+import com.kio.vesper.ui.components.vitroBackdropSource
+import com.kio.vesper.ui.components.vitroScrollEdgeFade
+import com.kio.vesper.ui.theme.ContinuousRoundedShape
 import com.kio.vesper.ui.theme.LocalReducedMotion
+import com.kio.vesper.ui.theme.LocalVesperIosPalette
 import com.kio.vesper.util.InstalledAppsLoader
 import com.kio.vesper.util.PermissionHelper
 import kotlinx.coroutines.coroutineScope
@@ -135,6 +143,7 @@ fun AppsScreen(
     val sessionManager = remember { AppLockSessionManager.getInstance(context) }
     val settingsState by repository.state.collectAsState()
     val reducedMotion = LocalReducedMotion.current
+    val iosPalette = LocalVesperIosPalette.current
     val density = LocalDensity.current
 
     var lastPlayedRevealToken by rememberSaveable { mutableIntStateOf(0) }
@@ -320,328 +329,28 @@ fun AppsScreen(
     val tierShiftPx = with(density) { 28.dp.toPx() }
     val isLadderActive = isLadderRunning && !isLoading && filteredApps.isNotEmpty()
     val isReturnActive = !isLadderActive && isReturnRunning && !isLoading && filteredApps.isNotEmpty()
-    val outerContainerShape = remember { RoundedCornerShape(28.dp) }
+    val outerContainerShape = remember { ContinuousRoundedShape(26.dp) }
 
-    // Static dark smoky backdrop keeps LazyColumn scrolling locked at 120fps with minimal GPU draw
-    LiquidGlassBackdrop(animated = false) {
-        Column(
+    val vitroBackdrop = rememberVitroBackdrop()
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val headerReserveDp = with(density) { headerHeightPx.toDp() }.takeIf { it > 0.dp }
+        ?: (statusBarTop + 216.dp)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Layer 1: Recorded Vitro Backdrop (smoky obsidian shader + scrolling grouped app list)
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 16.dp)
-        ) {
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        val h = headerProgress.value
-                        if (h < 1f) {
-                            alpha = h
-                            translationY = tierShiftPx * (1f - h)
-                            val s = 0.945f + 0.055f * h
-                            scaleX = s
-                            scaleY = s
-                        } else {
-                            alpha = 1f
-                            translationY = 0f
-                            scaleX = 1f
-                            scaleY = 1f
-                        }
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Vesper",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(start = 4.dp)
+                .vitroBackdropSource(vitroBackdrop)
+                .vitroScrollEdgeFade(
+                    topHeight = headerReserveDp + 14.dp,
+                    bottomHeight = navBarBottom + 24.dp,
+                    edgeColor = Color(0xFF06080B)
                 )
-                LiquidGlassPillButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.size(48.dp),
-                    cornerRadius = 24.dp,
-                    tone = GlassTone.PROMINENT,
-                    accessibilityLabel = "Settings"
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            AnimatedContent(
-                targetState = permissionsState.isCoreReady,
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                label = "protectionBanner",
-                modifier = Modifier.graphicsLayer {
-                    val st = statusProgress.value
-                    if (st < 1f) {
-                        alpha = st
-                        translationY = tierShiftPx * (1f - st)
-                        val s = 0.955f + 0.045f * st
-                        scaleX = s
-                        scaleY = s
-                    } else {
-                        alpha = 1f
-                        translationY = 0f
-                        scaleX = 1f
-                        scaleY = 1f
-                    }
-                }
-            ) { ready ->
-                if (!ready) {
-                    LiquidGlassSurface(
-                        cornerRadius = 24.dp,
-                        tone = GlassTone.DANGER,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Protection paused",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (!permissionsState.hasUsageAccess) {
-                                        "Grant Usage access to detect app launches"
-                                    } else {
-                                        "Allow Display over other apps to show lock"
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            LiquidGlassPillButton(
-                                onClick = {
-                                    sessionManager.markLaunchingPermissionSettings()
-                                    val intent = if (!permissionsState.hasUsageAccess) {
-                                        PermissionHelper.usageAccessIntent(context)
-                                    } else {
-                                        PermissionHelper.overlayPermissionIntent(context)
-                                    }
-                                    if (!PermissionHelper.safeStartActivity(context, intent)) {
-                                        sessionManager.clearPermissionSettingsPending()
-                                    }
-                                },
-                                cornerRadius = 20.dp,
-                                tone = GlassTone.PROMINENT,
-                                modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                            ) {
-                                Text(
-                                    text = "Fix",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    LiquidGlassPillButton(
-                        onClick = onOpenSettings,
-                        cornerRadius = 22.dp,
-                        tone = GlassTone.STANDARD,
-                        elasticity = 0.06f,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            val lockedCount = settingsState.lockedPackages.size
-                            val countLabel = if (lockedCount == 1) "1 app locked" else "$lockedCount apps locked"
-                            Text(
-                                text = "$countLabel · Re-lock: ${settingsState.relockTimeout.label}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Full-pill clickable search bar with IME Search action
-            LiquidGlassSurface(
-                cornerRadius = 28.dp,
-                tone = GlassTone.PROMINENT,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .graphicsLayer {
-                        val sp = searchProgress.value
-                        if (sp < 1f) {
-                            alpha = sp
-                            translationY = tierShiftPx * (1f - sp)
-                            val s = 0.955f + 0.045f * sp
-                            scaleX = s
-                            scaleY = s
-                        } else {
-                            alpha = 1f
-                            translationY = 0f
-                            scaleX = 1f
-                            scaleY = 1f
-                        }
-                    }
-                    .clickable { searchFocusRequester.requestFocus() }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = "Search apps",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    focusManager.clearFocus()
-                                    keyboardController?.hide()
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(searchFocusRequester)
-                        )
-                    }
-                    AnimatedVisibility(
-                        visible = searchQuery.isNotEmpty(),
-                        enter = fadeIn(tween(120)),
-                        exit = fadeOut(tween(120))
-                    ) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Clear search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        val fp = filterProgress.value
-                        if (fp < 1f) {
-                            alpha = fp
-                            translationY = tierShiftPx * (1f - fp)
-                        } else {
-                            alpha = 1f
-                            translationY = 0f
-                        }
-                    }
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AppFilter.entries.forEach { filter ->
-                    val isSelected = selectedFilter == filter
-                    val countSuffix = if (filter == AppFilter.LOCKED && settingsState.lockedPackages.isNotEmpty()) {
-                        " (${settingsState.lockedPackages.size})"
-                    } else {
-                        ""
-                    }
-                    LiquidGlassPillButton(
-                        onClick = { selectedFilter = filter },
-                        cornerRadius = 22.dp,
-                        tone = if (isSelected) GlassTone.ACCENT else GlassTone.STANDARD,
-                        elasticity = 0.08f,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics { selected = isSelected }
-                    ) {
-                        Text(
-                            text = "${filter.label}$countSuffix",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(bottom = 12.dp)
-                    .then(if (!isLadderActive) Modifier.clip(outerContainerShape) else Modifier)
-            ) {
-                LiquidGlassSurface(
-                    cornerRadius = 28.dp,
-                    tone = GlassTone.STANDARD,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .graphicsLayer {
-                            alpha = if (isLadderActive) {
-                                AppleConnectEase.transform(((ladderClockMs.value - 310f) / 480f).coerceIn(0f, 1f))
-                            } else {
-                                listProgress.value
-                            }
-                        }
-                ) {}
-
+        ) {
+            LiquidGlassBackdrop(animated = false) {
                 val displayState = when {
                     isLoading -> ListDisplayState.LOADING
                     filteredApps.isEmpty() -> ListDisplayState.EMPTY
@@ -655,22 +364,25 @@ fun AppsScreen(
                             animationSpec = tween(240, easing = AppleMenuExpoOut)
                         )) togetherWith (fadeOut(tween(150)) + scaleOut(targetScale = 0.98f))
                     },
-                    label = "appsListDisplayState"
+                    label = "appsListDisplayState",
+                    modifier = Modifier.fillMaxSize()
                 ) { currentDisplayState ->
                     when (currentDisplayState) {
                         ListDisplayState.LOADING -> {
                             Box(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = headerReserveDp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator()
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                             }
                         }
                         ListDisplayState.EMPTY -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(32.dp),
+                                    .padding(top = headerReserveDp, start = 24.dp, end = 24.dp, bottom = navBarBottom + 24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -715,31 +427,364 @@ fun AppsScreen(
                             }
                         }
                         ListDisplayState.ITEMS -> {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(vertical = 8.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp)
                             ) {
-                                itemsIndexed(
-                                    items = filteredApps,
-                                    key = { _, item -> item.packageName }
-                                ) { idx, app ->
-                                    AppLockGlassRow(
-                                        app = app,
-                                        showDivider = idx < filteredApps.lastIndex,
-                                        rowIndex = idx,
-                                        clockMsProvider = { ladderClockMs.value },
-                                        returnClockMsProvider = { returnClockMs.value },
-                                        isLadderActive = isLadderActive,
-                                        isReturnActive = isReturnActive,
-                                        onToggle = { locked -> onToggleApp(app.packageName, locked) },
-                                        modifier = Modifier.animateItem()
+                                // Unified grouped card backing behind list
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(top = headerReserveDp + 8.dp, bottom = navBarBottom + 12.dp)
+                                        .then(if (!isLadderActive) Modifier.clip(outerContainerShape) else Modifier)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .graphicsLayer {
+                                                alpha = if (isLadderActive) {
+                                                    AppleConnectEase.transform(((ladderClockMs.value - 310f) / 480f).coerceIn(0f, 1f))
+                                                } else {
+                                                    listProgress.value
+                                                }
+                                            }
+                                            .clip(outerContainerShape)
+                                            .background(iosPalette.groupedSurface)
+                                            .drawBehind {
+                                                val stroke = 0.8.dp.toPx()
+                                                val r = 26.dp.toPx()
+                                                drawRoundRect(
+                                                    color = iosPalette.groupedSurfaceBorder,
+                                                    topLeft = Offset(stroke * 0.5f, stroke * 0.5f),
+                                                    size = Size(size.width - stroke, size.height - stroke),
+                                                    cornerRadius = CornerRadius(r, r),
+                                                    style = Stroke(width = stroke)
+                                                )
+                                            }
                                     )
+                                }
+
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(if (!isLadderActive) Modifier.clip(outerContainerShape) else Modifier),
+                                    contentPadding = PaddingValues(
+                                        top = headerReserveDp + 14.dp,
+                                        bottom = navBarBottom + 20.dp
+                                    )
+                                ) {
+                                    itemsIndexed(
+                                        items = filteredApps,
+                                        key = { _, item -> item.packageName }
+                                    ) { idx, app ->
+                                        AppLockGlassRow(
+                                            app = app,
+                                            showDivider = idx < filteredApps.lastIndex,
+                                            rowIndex = idx,
+                                            clockMsProvider = { ladderClockMs.value },
+                                            returnClockMsProvider = { returnClockMs.value },
+                                            isLadderActive = isLadderActive,
+                                            isReturnActive = isReturnActive,
+                                            onToggle = { locked -> onToggleApp(app.packageName, locked) },
+                                            modifier = Modifier.animateItem()
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+
+        // Layer 2: Floating Vitro Liquid Glass header chrome (refracts scrolling list underneath)
+        ProvideVitroBackdrop(vitroBackdrop) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { headerHeightPx = it.height }
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val h = headerProgress.value
+                            if (h < 1f) {
+                                alpha = h
+                                translationY = tierShiftPx * (1f - h)
+                                val s = 0.945f + 0.055f * h
+                                scaleX = s
+                                scaleY = s
+                            } else {
+                                alpha = 1f
+                                translationY = 0f
+                                scaleX = 1f
+                                scaleY = 1f
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Vesper",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                    LiquidGlassPillButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.size(44.dp),
+                        cornerRadius = 22.dp,
+                        tone = GlassTone.STANDARD,
+                        accessibilityLabel = "Settings"
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = null,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                AnimatedContent(
+                    targetState = permissionsState.isCoreReady,
+                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                    label = "protectionBanner",
+                    modifier = Modifier.graphicsLayer {
+                        val st = statusProgress.value
+                        if (st < 1f) {
+                            alpha = st
+                            translationY = tierShiftPx * (1f - st)
+                            val s = 0.955f + 0.045f * st
+                            scaleX = s
+                            scaleY = s
+                        } else {
+                            alpha = 1f
+                            translationY = 0f
+                            scaleX = 1f
+                            scaleY = 1f
+                        }
+                    }
+                ) { ready ->
+                    if (!ready) {
+                        LiquidGlassSurface(
+                            cornerRadius = 24.dp,
+                            tone = GlassTone.DANGER,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = iosPalette.iosRed
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Protection paused",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (!permissionsState.hasUsageAccess) {
+                                            "Grant Usage access to detect app launches"
+                                        } else {
+                                            "Allow Display over other apps to show lock"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                LiquidGlassPillButton(
+                                    onClick = {
+                                        sessionManager.markLaunchingPermissionSettings()
+                                        val intent = if (!permissionsState.hasUsageAccess) {
+                                            PermissionHelper.usageAccessIntent(context)
+                                        } else {
+                                            PermissionHelper.overlayPermissionIntent(context)
+                                        }
+                                        if (!PermissionHelper.safeStartActivity(context, intent)) {
+                                            sessionManager.clearPermissionSettingsPending()
+                                        }
+                                    },
+                                    cornerRadius = 20.dp,
+                                    tone = GlassTone.PROMINENT,
+                                    modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 40.dp)
+                                ) {
+                                    Text(
+                                        text = "Fix",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        LiquidGlassPillButton(
+                            onClick = onOpenSettings,
+                            cornerRadius = 22.dp,
+                            tone = GlassTone.STANDARD,
+                            elasticity = 0.05f,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = iosPalette.iosGreen,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                val lockedCount = settingsState.lockedPackages.size
+                                val countLabel = if (lockedCount == 1) "1 app locked" else "$lockedCount apps locked"
+                                Text(
+                                    text = "$countLabel · Re-lock: ${settingsState.relockTimeout.label}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Vitro glass capsule search bar
+                LiquidGlassSurface(
+                    cornerRadius = 25.dp,
+                    tone = GlassTone.PROMINENT,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .graphicsLayer {
+                            val sp = searchProgress.value
+                            if (sp < 1f) {
+                                alpha = sp
+                                translationY = tierShiftPx * (1f - sp)
+                                val s = 0.955f + 0.045f * sp
+                                scaleX = s
+                                scaleY = s
+                            } else {
+                                alpha = 1f
+                                translationY = 0f
+                                scaleX = 1f
+                                scaleY = 1f
+                            }
+                        }
+                        .clickable { searchFocusRequester.requestFocus() }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search apps",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        focusManager.clearFocus()
+                                        keyboardController?.hide()
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(searchFocusRequester)
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = searchQuery.isNotEmpty(),
+                            enter = fadeIn(tween(120)),
+                            exit = fadeOut(tween(120))
+                        ) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Classic iOS Segmented Pill Control (sliding Vitro glass lens across All apps / Locked / System)
+                val lockedCount = settingsState.lockedPackages.size
+                val filterItems = remember(lockedCount) {
+                    listOf(
+                        AppFilter.ALL to AppFilter.ALL.label,
+                        AppFilter.LOCKED to if (lockedCount > 0) "Locked ($lockedCount)" else AppFilter.LOCKED.label,
+                        AppFilter.SYSTEM to AppFilter.SYSTEM.label,
+                    )
+                }
+                IosSegmentedGlassPill(
+                    items = filterItems,
+                    selected = selectedFilter,
+                    onSelected = { selectedFilter = it },
+                    height = 42.dp,
+                    modifier = Modifier.graphicsLayer {
+                        val fp = filterProgress.value
+                        if (fp < 1f) {
+                            alpha = fp
+                            translationY = tierShiftPx * (1f - fp)
+                        } else {
+                            alpha = 1f
+                            translationY = 0f
+                        }
+                    }
+                )
             }
         }
     }
@@ -760,6 +805,7 @@ private fun AppLockGlassRow(
     val shouldAnimateRow = isLadderActive && rowIndex < 11
     val shouldAnimateReturnRow = isReturnActive && rowIndex < 11
     val density = LocalDensity.current
+    val iosPalette = LocalVesperIosPalette.current
 
     val rowTransformModifier = if (shouldAnimateRow) {
         val liftPx = remember(density, rowIndex) { with(density) { (46f + rowIndex * 6f).dp.toPx() } }
@@ -866,7 +912,7 @@ private fun AppLockGlassRow(
                     text = if (app.isLocked) "Locked" else app.packageName,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (app.isLocked) {
-                        MaterialTheme.colorScheme.primary
+                        iosPalette.iosGreen
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -884,7 +930,8 @@ private fun AppLockGlassRow(
         if (showDivider) {
             val connectStart = 310f + rowIndex * 45f
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                color = iosPalette.separator,
+                thickness = 0.75.dp,
                 modifier = Modifier
                     .padding(start = 72.dp, end = 16.dp)
                     .graphicsLayer {
