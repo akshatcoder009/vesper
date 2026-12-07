@@ -11,10 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,16 +26,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -108,22 +106,37 @@ data class VitroGlassSpec(
 
 @Stable
 class VitroBackdropState internal constructor(
-    internal val layer: GraphicsLayer
+    internal val layer: GraphicsLayer,
+    internal var invalidator: () -> Unit = {}
 ) {
     internal var originInWindow: Offset = Offset.Zero
     internal var sizePx: IntSize = IntSize.Zero
+    internal var coords: LayoutCoordinates? = null
 }
 
 private class VitroOriginHolder {
     var origin: Offset = Offset.Zero
+    var coords: LayoutCoordinates? = null
+}
+
+private class VitroEffectCache {
+    var size: Size = Size.Zero
+    var spec: VitroGlassSpec? = null
+    var cornerRadiusPx: Float = -1f
+    var densityPx: Float = -1f
+    var staticEffect: androidx.compose.ui.graphics.RenderEffect? = null
 }
 
 val LocalVitroBackdrop = staticCompositionLocalOf<VitroBackdropState?> { null }
 
 @Composable
-fun rememberVitroBackdrop(): VitroBackdropState {
+fun rememberVitroBackdrop(
+    invalidator: () -> Unit = {}
+): VitroBackdropState {
     val layer = rememberGraphicsLayer()
-    return remember(layer) { VitroBackdropState(layer) }
+    val state = remember(layer) { VitroBackdropState(layer) }
+    state.invalidator = invalidator
+    return state
 }
 
 @Composable
@@ -150,10 +163,12 @@ fun Modifier.vitroBackdropSource(
 } else {
     this
         .onGloballyPositioned { coords ->
+            backdrop.coords = coords
             backdrop.originInWindow = coords.positionInWindow()
             backdrop.sizePx = coords.size
         }
         .drawWithContent {
+            backdrop.invalidator()
             backdrop.layer.record {
                 this@drawWithContent.drawContent()
             }
@@ -409,6 +424,7 @@ fun VitroRealGlassBox(
     cornerRadius: Dp = 26.dp,
     spec: VitroGlassSpec = VitroGlassSpec.Regular,
     pressProgressProvider: () -> Float = { 0f },
+    drawInvalidator: () -> Unit = {},
     borderWidth: Dp = 0.85.dp,
     verticalRimColors: List<Color>? = null,
     shadowElevation: Dp = 0.dp,
@@ -436,7 +452,8 @@ fun VitroRealGlassBox(
     }
 
     val originHolder = remember { VitroOriginHolder() }
-    var mySize by remember { mutableStateOf(Size.Zero) }
+    val effectCache = remember { VitroEffectCache() }
+    val glassLayer = if (canUseAgsl || canUseApi31Blur) rememberGraphicsLayer() else null
 
     Box(
         modifier = modifier
@@ -453,14 +470,6 @@ fun VitroRealGlassBox(
                     Modifier
                 }
             )
-            .onGloballyPositioned { coords ->
-                originHolder.origin = coords.positionInWindow()
-                val w = coords.size.width.toFloat()
-                val h = coords.size.height.toFloat()
-                if (mySize.width != w || mySize.height != h) {
-                    mySize = Size(w, h)
-                }
-            }
             .drawWithCache {
                 val r = cornerRadiusPx.coerceAtMost(min(size.width, size.height) * 0.5f)
                 val cr = CornerRadius(r, r)
@@ -488,54 +497,88 @@ fun VitroRealGlassBox(
             },
         contentAlignment = contentAlignment
     ) {
-        if (runtimeShader != null && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val cachedStaticEffect = remember(runtimeShader, spec, mySize, cornerRadiusPx, densityPx) {
-                if (mySize.width > 1f && mySize.height > 1f) {
-                    runCatching {
-                        buildVitroRenderEffect(
-                            shader = runtimeShader,
-                            spec = spec,
-                            size = mySize,
-                            cornerRadiusPx = cornerRadiusPx,
-                            density = densityPx,
-                            pressGlow = 0f
-                        ).asComposeRenderEffect()
-                    }.getOrNull()
-                } else {
-                    null
-                }
-            }
-
+        if (runtimeShader != null && backdrop != null && glassLayer != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer {
-                        val press = pressProgressProvider().coerceIn(0f, 1.2f)
-                        compositingStrategy = CompositingStrategy.Offscreen
-                        renderEffect = if (press > 0.005f && size.width > 1f && size.height > 1f) {
-                            runCatching {
-                                buildVitroRenderEffect(
-                                    shader = runtimeShader,
-                                    spec = spec,
-                                    size = size,
-                                    cornerRadiusPx = cornerRadiusPx,
-                                    density = densityPx,
-                                    pressGlow = 0.07f * press
-                                ).asComposeRenderEffect()
-                            }.getOrNull() ?: cachedStaticEffect
-                        } else {
-                            cachedStaticEffect
-                        }
+                    .onGloballyPositioned { coords ->
+                        originHolder.coords = coords
+                        originHolder.origin = coords.positionInWindow()
                     }
                     .drawBehind {
-                        if (backdrop.sizePx.width > 0 && backdrop.sizePx.height > 0) {
-                            val dx = originHolder.origin.x - backdrop.originInWindow.x
-                            val dy = originHolder.origin.y - backdrop.originInWindow.y
-                            clipRect(0f, 0f, size.width, size.height) {
-                                translate(left = -dx, top = -dy) {
-                                    drawLayer(backdrop.layer)
+                        backdrop.invalidator()
+                        drawInvalidator()
+                        val press = pressProgressProvider().coerceIn(0f, 1.2f)
+                        if (backdrop.sizePx.width > 0 && backdrop.sizePx.height > 0 && size.width > 1f && size.height > 1f) {
+                            val effect = if (press > 0.005f) {
+                                runCatching {
+                                    buildVitroRenderEffect(
+                                        shader = runtimeShader,
+                                        spec = spec,
+                                        size = size,
+                                        cornerRadiusPx = cornerRadiusPx,
+                                        density = densityPx,
+                                        pressGlow = 0.07f * press
+                                    ).asComposeRenderEffect()
+                                }.getOrNull() ?: effectCache.staticEffect
+                            } else {
+                                if (effectCache.staticEffect == null ||
+                                    effectCache.size != size ||
+                                    effectCache.spec != spec ||
+                                    effectCache.cornerRadiusPx != cornerRadiusPx ||
+                                    effectCache.densityPx != densityPx
+                                ) {
+                                    effectCache.staticEffect = runCatching {
+                                        buildVitroRenderEffect(
+                                            shader = runtimeShader,
+                                            spec = spec,
+                                            size = size,
+                                            cornerRadiusPx = cornerRadiusPx,
+                                            density = densityPx,
+                                            pressGlow = 0f
+                                        ).asComposeRenderEffect()
+                                    }.getOrNull()
+                                    effectCache.size = size
+                                    effectCache.spec = spec
+                                    effectCache.cornerRadiusPx = cornerRadiusPx
+                                    effectCache.densityPx = densityPx
+                                }
+                                effectCache.staticEffect
+                            }
+
+                            var dx = originHolder.origin.x - backdrop.originInWindow.x
+                            var dy = originHolder.origin.y - backdrop.originInWindow.y
+                            var sx = 1f
+                            var sy = 1f
+                            val bCoords = backdrop.coords
+                            val mCoords = originHolder.coords
+                            if (bCoords != null && bCoords.isAttached && mCoords != null && mCoords.isAttached) {
+                                val topLeft = bCoords.localPositionOf(mCoords, Offset.Zero)
+                                val bottomRight = bCoords.localPositionOf(mCoords, Offset(size.width, size.height))
+                                dx = topLeft.x
+                                dy = topLeft.y
+                                sx = ((bottomRight.x - topLeft.x) / size.width).takeIf { it > 0.05f } ?: 1f
+                                sy = ((bottomRight.y - topLeft.y) / size.height).takeIf { it > 0.05f } ?: 1f
+                            }
+
+                            glassLayer.compositingStrategy = CompositingStrategy.Offscreen
+                            glassLayer.renderEffect = effect
+                            glassLayer.record {
+                                clipRect(0f, 0f, size.width, size.height) {
+                                    if (abs(sx - 1f) < 0.002f && abs(sy - 1f) < 0.002f) {
+                                        translate(left = -dx, top = -dy) {
+                                            drawLayer(backdrop.layer)
+                                        }
+                                    } else {
+                                        scale(scaleX = 1f / sx, scaleY = 1f / sy, pivot = Offset.Zero) {
+                                            translate(left = -dx, top = -dy) {
+                                                drawLayer(backdrop.layer)
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                            drawLayer(glassLayer)
                         } else {
                             val r = cornerRadiusPx.coerceAtMost(min(size.width, size.height) * 0.5f)
                             drawRoundRect(
@@ -556,7 +599,7 @@ fun VitroRealGlassBox(
                         detailedDefault = true
                     )
             )
-        } else if (canUseApi31Blur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        } else if (canUseApi31Blur && backdrop != null && glassLayer != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val api31Blur = remember(spec.blurRadius, densityPx) {
                 runCatching { buildBackdropBlurEffect(spec.blurRadius, densityPx)?.asComposeRenderEffect() }.getOrNull()
             }
@@ -564,19 +607,46 @@ fun VitroRealGlassBox(
                 modifier = Modifier
                     .matchParentSize()
                     .clip(clipShape)
-                    .graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
-                        renderEffect = api31Blur
+                    .onGloballyPositioned { coords ->
+                        originHolder.coords = coords
+                        originHolder.origin = coords.positionInWindow()
                     }
                     .drawBehind {
-                        if (backdrop != null && backdrop.sizePx.width > 0 && backdrop.sizePx.height > 0) {
-                            val dx = originHolder.origin.x - backdrop.originInWindow.x
-                            val dy = originHolder.origin.y - backdrop.originInWindow.y
-                            clipRect(0f, 0f, size.width, size.height) {
-                                translate(left = -dx, top = -dy) {
-                                    drawLayer(backdrop.layer)
+                        backdrop.invalidator()
+                        drawInvalidator()
+                        if (backdrop.sizePx.width > 0 && backdrop.sizePx.height > 0 && size.width > 1f && size.height > 1f) {
+                            var dx = originHolder.origin.x - backdrop.originInWindow.x
+                            var dy = originHolder.origin.y - backdrop.originInWindow.y
+                            var sx = 1f
+                            var sy = 1f
+                            val bCoords = backdrop.coords
+                            val mCoords = originHolder.coords
+                            if (bCoords != null && bCoords.isAttached && mCoords != null && mCoords.isAttached) {
+                                val topLeft = bCoords.localPositionOf(mCoords, Offset.Zero)
+                                val bottomRight = bCoords.localPositionOf(mCoords, Offset(size.width, size.height))
+                                dx = topLeft.x
+                                dy = topLeft.y
+                                sx = ((bottomRight.x - topLeft.x) / size.width).takeIf { it > 0.05f } ?: 1f
+                                sy = ((bottomRight.y - topLeft.y) / size.height).takeIf { it > 0.05f } ?: 1f
+                            }
+                            glassLayer.compositingStrategy = CompositingStrategy.Offscreen
+                            glassLayer.renderEffect = api31Blur
+                            glassLayer.record {
+                                clipRect(0f, 0f, size.width, size.height) {
+                                    if (abs(sx - 1f) < 0.002f && abs(sy - 1f) < 0.002f) {
+                                        translate(left = -dx, top = -dy) {
+                                            drawLayer(backdrop.layer)
+                                        }
+                                    } else {
+                                        scale(scaleX = 1f / sx, scaleY = 1f / sy, pivot = Offset.Zero) {
+                                            translate(left = -dx, top = -dy) {
+                                                drawLayer(backdrop.layer)
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                            drawLayer(glassLayer)
                         }
                     }
             )

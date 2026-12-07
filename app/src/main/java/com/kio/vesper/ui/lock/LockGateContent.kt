@@ -41,7 +41,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +50,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -75,14 +73,8 @@ import com.kio.vesper.ui.components.LiquidGlassBackdrop
 import com.kio.vesper.ui.components.LiquidGlassSurface
 import com.kio.vesper.ui.components.PatternLockView
 import com.kio.vesper.ui.components.PinLockPad
-import com.kio.vesper.ui.components.ProvideVitroBackdrop
 import com.kio.vesper.ui.components.VesperIntroHero
-import com.kio.vesper.ui.components.VitroGlassSpec
-import com.kio.vesper.ui.components.rememberVitroBackdrop
-import com.kio.vesper.ui.components.vitroBackdropSource
-import com.kio.vesper.ui.theme.LocalPowerSaveMode
 import com.kio.vesper.ui.theme.LocalReducedMotion
-import com.kio.vesper.util.InstalledAppsLoader
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -151,16 +143,10 @@ fun LockGateContent(
             repository.clearExpiredLockoutIfNeeded()
         }
         if (!shouldPlayIntro && !reducedMotion) {
-            if (!isSelfLock && state.showAppInfo && !targetPackageName.isNullOrBlank()) {
-                InstalledAppsLoader.loadAppIcon(context, targetPackageName)
-            }
-            withFrameNanos {}
-            delay(130L)
-            withFrameNanos {}
             entranceClockMs.snapTo(0f)
             entranceClockMs.animateTo(
                 targetValue = 1000f,
-                animationSpec = tween(durationMillis = 800, easing = LinearEasing)
+                animationSpec = tween(durationMillis = 340, easing = LinearEasing)
             )
         }
     }
@@ -316,30 +302,14 @@ fun LockGateContent(
         }
     }
 
-    val badgeRisePx = with(density) { 18.dp.toPx() }
-    val titleRisePx = with(density) { 15.dp.toPx() }
-    val subtitleRisePx = with(density) { 12.dp.toPx() }
+    val badgeRisePx = with(density) { 12.dp.toPx() }
+    val titleRisePx = with(density) { 10.dp.toPx() }
+    val subtitleRisePx = with(density) { 8.dp.toPx() }
     val selfExitLiftPx = with(density) { 28.dp.toPx() }
     val selfKeypadDropPx = with(density) { 18.dp.toPx() }
 
     val showLockUi = !shouldPlayIntro || handoffStarted
     val runEntrance = !reducedMotion && showLockUi
-    val lowPowerMode = LocalPowerSaveMode.current
-    val needsLiveBackdrop = state.lockMethod == LockMethod.PATTERN && !lowPowerMode
-    val vitroBackdrop = if (state.lockMethod == LockMethod.PATTERN) rememberVitroBackdrop() else null
-    val neutralBadgeSpec = remember {
-        VitroGlassSpec.Clear.copy(
-            blurRadius = 1.8.dp,
-            refractionHeight = 12.dp,
-            refractionAmount = 22.dp,
-            dispersion = 0f,
-            saturation = 0f,
-            brightness = 0.15f,
-            darkFraction = 0.78f,
-            tint = Color.Unspecified,
-            highlightIntensity = 1.18f,
-        )
-    }
 
     Box(
         modifier = modifier
@@ -356,13 +326,6 @@ fun LockGateContent(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .then(
-                    if (vitroBackdrop != null && needsLiveBackdrop) {
-                        Modifier.vitroBackdropSource(vitroBackdrop, enabled = true)
-                    } else {
-                        Modifier
-                    }
-                )
         ) {
             // Keep Vesper booting intro over the warm Obsidian-Champagne backdrop,
             // dissolving seamlessly to pure black for the Material password screen.
@@ -378,17 +341,15 @@ fun LockGateContent(
             }
         }
 
-        ProvideVitroBackdrop(if (needsLiveBackdrop) vitroBackdrop else null) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .safeDrawingPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -409,17 +370,15 @@ fun LockGateContent(
                     if (!showLockUi) {
                         alpha = 0f
                     } else {
-                        compositingStrategy = CompositingStrategy.Offscreen
                         val clockMs = entranceClockMs.value
                         val badgeP = if (runEntrance && clockMs < 999f) {
-                            AppleBadgeSmoothOut.transform(((clockMs - 30f) / 450f).coerceIn(0f, 1f))
+                            AppleBadgeSmoothOut.transform((clockMs / 460f).coerceIn(0f, 1f))
                         } else {
                             1f
                         }
-                        // Pre-warm GPU texture/shader at 0.004f (rounds to 0 on black) before motion begins
-                        alpha = if (runEntrance && clockMs <= 30f && !shouldPlayIntro) 0.004f else badgeP
+                        alpha = if (runEntrance && clockMs < 999f) (0.08f + 0.92f * badgeP) else 1f
                         translationY = badgeRisePx * (1f - badgeP)
-                        val bs = 0.88f + 0.12f * badgeP
+                        val bs = 0.93f + 0.07f * badgeP
                         scaleX = bs
                         scaleY = bs
                     }
@@ -431,13 +390,13 @@ fun LockGateContent(
                     } else {
                         val clockMs = entranceClockMs.value
                         val titleP = if (runEntrance && clockMs < 999f) {
-                            AppleLockHeavyOut.transform(((clockMs - 75f) / 370f).coerceIn(0f, 1f))
+                            AppleLockHeavyOut.transform(((clockMs - 35f) / 440f).coerceIn(0f, 1f))
                         } else {
                             1f
                         }
                         alpha = titleP
                         translationY = titleRisePx * (1f - titleP)
-                        val ts = 0.93f + 0.07f * titleP
+                        val ts = 0.95f + 0.05f * titleP
                         scaleX = ts
                         scaleY = ts
                     }
@@ -449,7 +408,7 @@ fun LockGateContent(
                     } else {
                         val clockMs = entranceClockMs.value
                         val subP = if (runEntrance && clockMs < 999f) {
-                            AppleLockHeavyOut.transform(((clockMs - 145f) / 360f).coerceIn(0f, 1f))
+                            AppleLockHeavyOut.transform(((clockMs - 70f) / 420f).coerceIn(0f, 1f))
                         } else {
                             1f
                         }
@@ -459,75 +418,56 @@ fun LockGateContent(
                 }
 
                 if (!isSelfLock && state.showAppInfo && !targetPackageName.isNullOrBlank()) {
-                    if (needsLiveBackdrop) {
-                        LiquidGlassSurface(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .then(badgeModifier),
-                            cornerRadius = 24.dp,
-                            tone = GlassTone.PROMINENT,
-                            useLiveBackdrop = true,
-                            specOverride = neutralBadgeSpec,
-                            isPressed = false
-                        ) {
-                            AppIconImage(
-                                packageName = targetPackageName,
-                                contentDescription = targetAppLabel,
-                                size = 50.dp
-                            )
-                        }
-                    } else {
-                        // Hardware-accelerated RoundedCornerShape container avoids Path outline clipping during scale entrance.
-                        val badgeShape = remember { RoundedCornerShape(24.dp) }
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .then(badgeModifier)
-                                .clip(badgeShape)
-                                .drawWithCache {
-                                    val r = 24.dp.toPx()
-                                    val cr = CornerRadius(r, r)
-                                    val strokePx = 0.9.dp.toPx()
-                                    val strokeStyle = Stroke(width = strokePx)
-                                    val fillBrush = Brush.verticalGradient(
-                                        0f to Color.White.copy(alpha = 0.145f),
-                                        0.45f to Color.White.copy(alpha = 0.118f),
-                                        1f to Color.White.copy(alpha = 0.082f)
+                    // Hardware-accelerated RoundedCornerShape container avoids Path outline clipping & FBO overhead during scale entrance.
+                    val badgeShape = remember { RoundedCornerShape(24.dp) }
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .then(badgeModifier)
+                            .clip(badgeShape)
+                            .drawWithCache {
+                                val r = 24.dp.toPx()
+                                val cr = CornerRadius(r, r)
+                                val strokePx = 0.9.dp.toPx()
+                                val strokeStyle = Stroke(width = strokePx)
+                                val fillBrush = Brush.verticalGradient(
+                                    0f to Color.White.copy(alpha = 0.145f),
+                                    0.45f to Color.White.copy(alpha = 0.118f),
+                                    1f to Color.White.copy(alpha = 0.082f)
+                                )
+                                val rimBrush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.24f),
+                                        Color.White.copy(alpha = 0.09f),
+                                        Color.White.copy(alpha = 0.04f),
+                                        Color.White.copy(alpha = 0.18f)
+                                    ),
+                                    start = Offset.Zero,
+                                    end = Offset(size.width, size.height)
+                                )
+                                val inset = strokePx * 0.5f
+                                val rimSize = Size(
+                                    (size.width - strokePx).coerceAtLeast(0f),
+                                    (size.height - strokePx).coerceAtLeast(0f)
+                                )
+                                onDrawBehind {
+                                    drawRoundRect(brush = fillBrush, cornerRadius = cr)
+                                    drawRoundRect(
+                                        brush = rimBrush,
+                                        topLeft = Offset(inset, inset),
+                                        size = rimSize,
+                                        cornerRadius = cr,
+                                        style = strokeStyle
                                     )
-                                    val rimBrush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.24f),
-                                            Color.White.copy(alpha = 0.09f),
-                                            Color.White.copy(alpha = 0.04f),
-                                            Color.White.copy(alpha = 0.18f)
-                                        ),
-                                        start = Offset.Zero,
-                                        end = Offset(size.width, size.height)
-                                    )
-                                    val inset = strokePx * 0.5f
-                                    val rimSize = Size(
-                                        (size.width - strokePx).coerceAtLeast(0f),
-                                        (size.height - strokePx).coerceAtLeast(0f)
-                                    )
-                                    onDrawBehind {
-                                        drawRoundRect(brush = fillBrush, cornerRadius = cr)
-                                        drawRoundRect(
-                                            brush = rimBrush,
-                                            topLeft = Offset(inset, inset),
-                                            size = rimSize,
-                                            cornerRadius = cr,
-                                            style = strokeStyle
-                                        )
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AppIconImage(
-                                packageName = targetPackageName,
-                                contentDescription = targetAppLabel,
-                                size = 50.dp
-                            )
-                        }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AppIconImage(
+                            packageName = targetPackageName,
+                            contentDescription = targetAppLabel,
+                            size = 50.dp
+                        )
                     }
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
@@ -547,8 +487,7 @@ fun LockGateContent(
                             .then(badgeModifier),
                         cornerRadius = 22.dp,
                         tone = GlassTone.PROMINENT,
-                        useLiveBackdrop = state.lockMethod == LockMethod.PATTERN,
-                        specOverride = neutralBadgeSpec,
+                        useLiveBackdrop = false,
                         isPressed = false
                     ) {
                         AnimatedContent(
@@ -726,8 +665,6 @@ fun LockGateContent(
                     },
                     modifier = Modifier.padding(bottom = 36.dp)
                 )
-            }
-        }
             }
         }
     }

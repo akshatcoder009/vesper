@@ -248,8 +248,10 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onUnlocked = {
-                                    isSelfVerifiedTransitioning = false
-                                    showSelfLock = false
+                                    if (sessionManager.isSelfUnlocked()) {
+                                        isSelfVerifiedTransitioning = false
+                                        showSelfLock = false
+                                    }
                                 }
                             )
                         }

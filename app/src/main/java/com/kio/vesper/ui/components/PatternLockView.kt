@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +23,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -43,8 +49,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.hypot
 
 private val ApplePatternExpoOut = CubicBezierEasing(0.14f, 1f, 0.22f, 1f)
-private val PatternNodeStarts = floatArrayOf(210f, 272f, 326f, 372f, 412f, 446f, 474f, 498f, 518f)
-private val PatternNodeDurs = floatArrayOf(360f, 344f, 328f, 314f, 300f, 286f, 274f, 262f, 252f)
+private val PatternNodeStarts = floatArrayOf(50f, 88f, 124f, 158f, 190f, 220f, 248f, 274f, 298f)
+private val PatternNodeDurs = floatArrayOf(360f, 350f, 340f, 330f, 320f, 310f, 300f, 290f, 280f)
 
 @Composable
 fun PatternLockView(
@@ -63,7 +69,7 @@ fun PatternLockView(
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val runEntrance = animateEntrance && !reducedMotion
-    val containerRisePx = with(density) { 22.dp.toPx() }
+    val containerRisePx = with(density) { 14.dp.toPx() }
     val selectedNodes = remember { mutableStateListOf<Int>() }
     var currentTouch by remember { mutableStateOf<Offset?>(null) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -145,24 +151,10 @@ fun PatternLockView(
         }
     }
 
-    val neutralPatternGlass = remember {
-        VitroGlassSpec.Clear.copy(
-            blurRadius = 1.8.dp,
-            refractionHeight = 12.dp,
-            refractionAmount = 22.dp,
-            dispersion = 0f,
-            saturation = 0f,
-            brightness = 0.14f,
-            darkFraction = 0.78f,
-            tint = Color.Unspecified,
-            highlightIntensity = 1.15f,
-        )
-    }
+    val patternShape = remember { RoundedCornerShape(34.dp) }
+    val showDanger = showErrorFlash || isError
 
-    LiquidGlassSurface(
-        cornerRadius = 34.dp,
-        tone = if (showErrorFlash || isError) GlassTone.DANGER else GlassTone.STANDARD,
-        specOverride = if (showErrorFlash || isError) null else neutralPatternGlass,
+    Box(
         modifier = modifier
             .widthIn(max = 310.dp)
             .aspectRatio(1f)
@@ -170,10 +162,10 @@ fun PatternLockView(
                 translationX = shakeOffset.value
                 val clockMs = entranceClockMsProvider()
                 if (runEntrance && clockMs < 999f) {
-                    val containerP = ApplePatternExpoOut.transform(((clockMs - 130f) / 360f).coerceIn(0f, 1f))
-                    alpha = containerP
+                    val containerP = ApplePatternExpoOut.transform((clockMs / 460f).coerceIn(0f, 1f))
+                    alpha = 0.08f + 0.92f * containerP
                     translationY = containerRisePx * (1f - containerP)
-                    val cs = 0.93f + 0.07f * containerP
+                    val cs = 0.955f + 0.045f * containerP
                     scaleX = cs
                     scaleY = cs
                 } else {
@@ -183,9 +175,55 @@ fun PatternLockView(
                     scaleY = 1f
                 }
             }
+            .clip(patternShape)
+            .drawWithCache {
+                val r = 34.dp.toPx()
+                val cr = CornerRadius(r, r)
+                val strokePx = 0.9.dp.toPx()
+                val strokeStyle = Stroke(width = strokePx)
+                val bodyBrush = if (showDanger) {
+                    Brush.verticalGradient(
+                        0f to errorColor.copy(alpha = 0.24f),
+                        0.45f to errorColor.copy(alpha = 0.175f),
+                        1f to errorColor.copy(alpha = 0.12f)
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.095f),
+                        0.45f to Color.White.copy(alpha = 0.072f),
+                        1f to Color.White.copy(alpha = 0.048f)
+                    )
+                }
+                val rimBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.09f),
+                        Color.White.copy(alpha = 0.04f),
+                        Color(0xFFD4B483).copy(alpha = 0.18f)
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                )
+                val inset = strokePx * 0.5f
+                val rimSize = Size(
+                    (size.width - strokePx).coerceAtLeast(0f),
+                    (size.height - strokePx).coerceAtLeast(0f)
+                )
+                onDrawBehind {
+                    drawRoundRect(brush = bodyBrush, cornerRadius = cr)
+                    drawRoundRect(
+                        brush = rimBrush,
+                        topLeft = Offset(inset, inset),
+                        size = rimSize,
+                        cornerRadius = cr,
+                        style = strokeStyle
+                    )
+                }
+            }
             .semantics {
                 contentDescription = "3 by 3 liquid glass pattern unlock grid"
-            }
+            },
+        contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier

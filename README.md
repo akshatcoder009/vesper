@@ -3,7 +3,7 @@
 A minimal, security-hardened Android App Lock crafted by **kio** with **Kotlin**, **Jetpack Compose**, and a custom native **Liquid Glass** UI engine (AGSL shader backdrop + frosted glass surfaces + Apple-inspired fluid animations).
 
 - **Package ID:** `com.kio.vesper`
-- **Version:** `1.2.0` (`versionCode = 3`)
+- **Version:** `1.2.1` (`versionCode = 4`)
 - **Min / Compile / Target SDK:** `26` / `34` / `34`
 - **Prebuilt APK:** [`release/Vesper.apk`](release/Vesper.apk) (`1.33 MB`, R8 Full Mode minified, `en`-only resources, debug-signed for direct ADB / sideload install)
 

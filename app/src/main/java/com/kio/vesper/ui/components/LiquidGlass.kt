@@ -112,6 +112,7 @@ fun LiquidGlassSurface(
     tiltShift: Float = 0f,
     useLiveBackdrop: Boolean = true,
     specOverride: VitroGlassSpec? = null,
+    drawInvalidator: () -> Unit = {},
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -132,6 +133,7 @@ fun LiquidGlassSurface(
         tiltShift = tiltShift,
         useLiveBackdrop = useLiveBackdrop,
         specOverride = specOverride,
+        drawInvalidator = drawInvalidator,
         contentColor = contentColor,
         content = content
     )
@@ -146,6 +148,7 @@ private fun LiquidGlassSurfaceInternal(
     tiltShift: Float,
     useLiveBackdrop: Boolean,
     specOverride: VitroGlassSpec? = null,
+    drawInvalidator: () -> Unit = {},
     contentColor: Color,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -158,6 +161,7 @@ private fun LiquidGlassSurfaceInternal(
             cornerRadius = cornerRadius,
             spec = specOverride ?: tone.toVitroSpec(errorColor),
             pressProgressProvider = { glowAlphaState?.value ?: 0f },
+            drawInvalidator = drawInvalidator,
             contentAlignment = Alignment.Center,
         ) {
             CompositionLocalProvider(LocalContentColor provides contentColor) {
@@ -283,6 +287,7 @@ fun LiquidGlassPillButton(
     triggerOnTouchDown: Boolean = false,
     useLiveBackdrop: Boolean = true,
     specOverride: VitroGlassSpec? = null,
+    drawInvalidator: () -> Unit = {},
     accessibilityLabel: String? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable BoxScope.() -> Unit
@@ -360,6 +365,7 @@ fun LiquidGlassPillButton(
         tiltShift = 0f,
         useLiveBackdrop = useLiveBackdrop,
         specOverride = specOverride,
+        drawInvalidator = drawInvalidator,
         contentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
         modifier = modifier
             .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
@@ -468,6 +474,10 @@ fun <T> IosSegmentedGlassPill(
                     shadowOffset = 3.dp,
                 ),
                 pressProgressProvider = { if (isDragging) 0.85f else 0f },
+                drawInvalidator = {
+                    animatedIndexState.value
+                    pressScaleState.value
+                },
                 modifier = Modifier
                     .width(slotWidth)
                     .fillMaxHeight()
@@ -535,6 +545,7 @@ fun <T> FloatingVaultDock(
     modifier: Modifier = Modifier,
     height: Dp = 44.dp,
     glassStyle: GlassStyle = GlassStyle.FULL_GLASSY,
+    drawInvalidator: () -> Unit = {},
 ) {
     if (items.isEmpty()) return
     val reducedMotion = LocalReducedMotion.current
@@ -620,6 +631,7 @@ fun <T> FloatingVaultDock(
         cornerRadius = height / 2f,
         spec = dockSpec,
         pressProgressProvider = { if (isDragging) 0.5f else 0f },
+        drawInvalidator = drawInvalidator,
         borderWidth = 1.dp,
         verticalRimColors = dockBorderColors,
         shadowElevation = 12.dp,
@@ -665,6 +677,11 @@ fun <T> FloatingVaultDock(
                     cornerRadius = lensHeight / 2f,
                     spec = glassyLensSpec,
                     pressProgressProvider = { if (isDragging) 0.85f else 0f },
+                    drawInvalidator = {
+                        drawInvalidator()
+                        animatedIndexState.value
+                        pressScaleState.value
+                    },
                     modifier = Modifier
                         .width(slotWidth)
                         .fillMaxHeight()

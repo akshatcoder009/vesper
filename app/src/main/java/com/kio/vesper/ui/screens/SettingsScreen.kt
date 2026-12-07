@@ -232,7 +232,11 @@ fun SettingsScreen(
         }
     }
 
-    val vitroBackdrop = rememberVitroBackdrop()
+    val scrollState = rememberScrollState()
+    val vitroBackdrop = rememberVitroBackdrop {
+        scrollState.value
+        if (isEntranceRunning) entranceClock.value
+    }
     val lowPowerMode = LocalPowerSaveMode.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -258,7 +262,7 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(
                         top = topBarHeight + 8.dp,
                         bottom = navBarBottom + 28.dp
@@ -540,6 +544,9 @@ fun SettingsScreen(
                 LiquidGlassPillButton(
                     onClick = onBack,
                     specOverride = backPillSpec,
+                    drawInvalidator = {
+                        if (isEntranceRunning) entranceClock.value
+                    },
                     modifier = Modifier.size(44.dp),
                     cornerRadius = 22.dp,
                     tone = GlassTone.STANDARD,
@@ -559,6 +566,7 @@ fun SettingsScreen(
 
     if (showTimeoutSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var isDismissing by remember { mutableStateOf(false) }
         ModalBottomSheet(
             onDismissRequest = { showTimeoutSheet = false },
             sheetState = sheetState,
@@ -618,6 +626,8 @@ fun SettingsScreen(
                                         selected = selected,
                                         role = Role.RadioButton,
                                         onClick = {
+                                            if (isDismissing) return@selectable
+                                            isDismissing = true
                                             repository.setRelockTimeout(option)
                                             sessionManager.onTimeoutSettingChanged()
                                             scope.launch {
@@ -662,6 +672,7 @@ fun SettingsScreen(
 
     if (showGlassStyleSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var isDismissing by remember { mutableStateOf(false) }
         ModalBottomSheet(
             onDismissRequest = { showGlassStyleSheet = false },
             sheetState = sheetState,
@@ -720,6 +731,8 @@ fun SettingsScreen(
                                         selected = selected,
                                         role = Role.RadioButton,
                                         onClick = {
+                                            if (isDismissing) return@selectable
+                                            isDismissing = true
                                             repository.setGlassStyle(option)
                                             scope.launch {
                                                 sheetState.hide()

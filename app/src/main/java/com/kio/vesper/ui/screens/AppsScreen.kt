@@ -455,7 +455,12 @@ fun AppsScreen(
     val isLadderActive = isLadderRunning && !isLoading && filteredApps.isNotEmpty()
     val isReturnActive = !isLadderActive && isReturnRunning && !isLoading && filteredApps.isNotEmpty()
 
-    val vitroBackdrop = rememberVitroBackdrop()
+    val vitroBackdrop = rememberVitroBackdrop {
+        activeListState.firstVisibleItemIndex
+        activeListState.firstVisibleItemScrollOffset
+        if (isLadderRunning) ladderClockMs.value
+        if (isReturnRunning) returnClockMs.value
+    }
     val lowPowerMode = LocalPowerSaveMode.current
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var topRowHeightPx by remember { mutableIntStateOf(0) }
@@ -736,6 +741,10 @@ fun AppsScreen(
                                 onClick = onOpenSettings,
                                 enabled = !isTopChromeCollapsed,
                                 specOverride = settingsBtnSpec,
+                                drawInvalidator = {
+                                    effectiveCollapseProvider()
+                                    headerProgress.value
+                                },
                                 modifier = Modifier.size(42.dp),
                                 cornerRadius = 21.dp,
                                 tone = GlassTone.STANDARD,
@@ -948,6 +957,10 @@ fun AppsScreen(
                             cornerRadius = 25.dp,
                             tone = GlassTone.PROMINENT,
                             specOverride = searchSpecOverride,
+                            drawInvalidator = {
+                                effectiveCollapseProvider()
+                                searchProgress.value
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -1093,6 +1106,7 @@ fun AppsScreen(
                     onSelected = { selectedFilter = it },
                     height = 44.dp,
                     glassStyle = settingsState.glassStyle,
+                    drawInvalidator = { filterProgress.value },
                     modifier = Modifier
                         .widthIn(max = 310.dp)
                         .fillMaxWidth()

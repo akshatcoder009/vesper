@@ -246,10 +246,10 @@ fun OnboardingScreen(
         ) { currentStage ->
             when (currentStage) {
                 OnboardingStage.INTRO_WELCOME -> {
-                    var handoffStarted by remember { mutableStateOf(reducedMotion) }
-                    var introCompleted by remember { mutableStateOf(reducedMotion) }
+                    var handoffStarted by rememberSaveable { mutableStateOf(reducedMotion) }
+                    var introCompleted by rememberSaveable { mutableStateOf(reducedMotion) }
                     var introSkipSignal by remember { mutableIntStateOf(0) }
-                    val handoffProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+                    val handoffProgress = remember { Animatable(if (reducedMotion || introCompleted) 1f else 0f) }
 
                     LaunchedEffect(handoffStarted) {
                         if (handoffStarted && handoffProgress.value < 1f) {
